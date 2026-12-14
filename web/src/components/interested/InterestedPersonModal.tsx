@@ -806,7 +806,7 @@ export default function InterestedPersonModal({ person, onClose }: Props) {
                     disabled={saving}
                     className="min-h-10 rounded-xl bg-primary px-4 text-sm font-bold text-white transition-opacity hover:opacity-90 disabled:opacity-60"
                   >
-                    {t("interested.save")}
+                    {t("interested.confirmYes")}
                   </button>
                 </div>
               </div>
