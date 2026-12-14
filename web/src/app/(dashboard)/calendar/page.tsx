@@ -348,6 +348,7 @@ export default function CalendarPage() {
               const isSelected = isSameDay(day, selectedDate);
               const isTodayDay = isToday(day);
               const isCurrentMonthDay = isSameMonth(day, monthDate);
+              const isOtherMonth = !isCurrentMonthDay;
               const entriesCount = dayData?.entries.length ?? 0;
               const plannedCount = dayData
                 ? dayData.entries.filter((entry) => isPlannedEntry(entry)).length
@@ -389,6 +390,10 @@ export default function CalendarPage() {
               const isDragSource = dragSourceKey === key;
               const isDragOver = dragTargetKey === key;
               const isInvalidTarget = isDragOver && dragSourceKey === key;
+              // Overflow days from an adjacent month: hatched, darker and dimmed
+              // so they read as secondary at a glance. Selected/dragged targets
+              // keep full contrast so selection and drop feedback stay clear.
+              const dimOtherMonth = isOtherMonth && !isSelected && !isDragOver;
               const cursorClass = isInvalidTarget
                 ? "cursor-not-allowed"
                 : isDragOver
@@ -407,7 +412,7 @@ export default function CalendarPage() {
                   data-day-key={key}
                   role="button"
                   tabIndex={0}
-                  aria-label={`${shortDate(day, language)} — ${stateAria}`}
+                  aria-label={`${shortDate(day, language)} — ${stateAria}${isOtherMonth ? ` · ${t("calendar.otherMonth")}` : ""}`}
                   title={hasEntries ? t("calendar.dragHint") : undefined}
                   onClick={() => {
                     if (suppressClickRef.current) return;
@@ -428,7 +433,7 @@ export default function CalendarPage() {
                               stateSurface ||
                                 (isCurrentMonthDay
                                   ? "hover:bg-slate-50 dark:hover:bg-slate-800/30"
-                                  : "bg-slate-50/70 dark:bg-slate-800/30 hover:bg-slate-100/80 dark:hover:bg-slate-800/60"),
+                                  : "bg-slate-200/60 dark:bg-slate-950/60 hover:bg-slate-300/50 dark:hover:bg-slate-900/70"),
                               (planState === "plan" || planState === "mixed") &&
                                 "hover:bg-amber-100/40 dark:hover:bg-amber-950/25",
                             ),
@@ -436,10 +441,23 @@ export default function CalendarPage() {
                     justMovedKey === key && !isDragOver && "bg-amber-100/60 dark:bg-amber-900/20"
                   )}
                 >
+                  {dimOtherMonth && (
+                    <span
+                      aria-hidden
+                      className="pointer-events-none absolute inset-0"
+                      style={{
+                        backgroundImage:
+                          "repeating-linear-gradient(135deg, transparent 0 6px, rgba(148,163,184,0.16) 6px 7px)",
+                      }}
+                    />
+                  )}
                   {showPlanState && (
                     <span
                       aria-hidden
-                      className="pointer-events-none absolute inset-y-0 left-0 flex w-1 flex-col overflow-hidden"
+                      className={cn(
+                        "pointer-events-none absolute inset-y-0 left-0 flex w-1 flex-col overflow-hidden",
+                        dimOtherMonth && "opacity-50",
+                      )}
                     >
                       {planState === "mixed" ? (
                         <>
@@ -451,6 +469,7 @@ export default function CalendarPage() {
                       )}
                     </span>
                   )}
+                  <div className={cn("relative z-10", dimOtherMonth && "opacity-70 saturate-[.4]")}>
                   <div className="mb-1 flex items-center justify-between gap-0.5 md:mb-2 md:gap-1">
                     <span
                       data-day-grip
@@ -564,6 +583,7 @@ export default function CalendarPage() {
                       </div>
                     );
                   })()}
+                  </div>
                 </div>
               );
             })}
