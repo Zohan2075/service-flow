@@ -28,6 +28,8 @@ interface Props {
   onClose: () => void;
 }
 
+const MAX_ADDRESS_HEIGHT = 192;
+
 function MapClickHandler({
   onLocationChange,
 }: {
@@ -113,6 +115,10 @@ export default function InterestedPersonModal({ person, onClose }: Props) {
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [showMap, setShowMap] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [confirmSave, setConfirmSave] = useState(false);
+
+  const markDirty = () => setDirty(true);
 
   // Localized short weekday names (0=Sun…6=Sat)
   const WEEKDAYS_SHORT = useMemo(
@@ -126,16 +132,30 @@ export default function InterestedPersonModal({ person, onClose }: Props) {
   const mapRef = useRef<L.Map | null>(null);
   const addressRef = useRef<HTMLTextAreaElement>(null);
   const commentsRef = useRef<HTMLTextAreaElement>(null);
+  const confirmSaveRef = useRef<HTMLButtonElement>(null);
 
-  // Auto-resize textareas as content grows
+  // Auto-resize the manual address between a comfortable default and 192px,
+  // then let it scroll. Re-runs when the collapsed panel opens so a saved
+  // three-line address is never clipped.
   useEffect(() => {
     const el = addressRef.current;
-    if (el) { el.style.height = "auto"; el.style.height = el.scrollHeight + "px"; }
-  }, [address]);
+    if (!el) return;
+    el.style.height = "auto";
+    const nextHeight = Math.min(el.scrollHeight, MAX_ADDRESS_HEIGHT);
+    el.style.height = `${nextHeight}px`;
+    el.style.overflowY = el.scrollHeight > MAX_ADDRESS_HEIGHT ? "auto" : "hidden";
+  }, [address, showMap]);
+
   useEffect(() => {
     const el = commentsRef.current;
     if (el) { el.style.height = "auto"; el.style.height = el.scrollHeight + "px"; }
   }, [comments]);
+
+  // Focus the confirmation action when the box opens; Escape closes it
+  // without touching the form.
+  useEffect(() => {
+    if (confirmSave) confirmSaveRef.current?.focus();
+  }, [confirmSave]);
 
   const hasPersonLocation = lat != null && lng != null;
   const hasUserLocation = userLat != null && userLng != null;
@@ -153,6 +173,7 @@ export default function InterestedPersonModal({ person, onClose }: Props) {
   const handleLocationChange = (nextLat: number, nextLng: number) => {
     setLat(nextLat);
     setLng(nextLng);
+    markDirty();
   };
 
   const handleMarkerDragEnd = (e: { target: L.Marker }) => {
@@ -160,6 +181,7 @@ export default function InterestedPersonModal({ person, onClose }: Props) {
     const pos = marker.getLatLng();
     setLat(pos.lat);
     setLng(pos.lng);
+    markDirty();
   };
 
   const handleMyLocation = () => {
@@ -190,6 +212,7 @@ export default function InterestedPersonModal({ person, onClose }: Props) {
     const timestamp = commentTimestamp(new Date(), language, timestampFormat);
     const nextComments = `${comments.slice(0, start)}${timestamp}${comments.slice(end)}`;
     setComments(nextComments);
+    markDirty();
 
     requestAnimationFrame(() => {
       textarea.focus();
@@ -210,12 +233,12 @@ export default function InterestedPersonModal({ person, onClose }: Props) {
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const performSave = () => {
     const trimmedName = name.trim();
     const trimmedLastName = lastName.trim();
     if (!trimmedName) {
       toast.error(t("interested.name"));
+      setConfirmSave(false);
       return;
     }
 
@@ -259,14 +282,26 @@ export default function InterestedPersonModal({ person, onClose }: Props) {
       } else {
         addInterestedPerson(data);
       }
+      setDirty(false);
+      setConfirmSave(false);
       toast.success(t("interested.saved"));
       onClose();
     } catch {
       toast.error(t("interested.saved"));
+      setConfirmSave(false);
       setSaving(false);
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (dirty) {
+      setConfirmSave(true);
+      return;
+    }
+    performSave();
   };
 
   const handleDelete = () => {
@@ -303,7 +338,13 @@ export default function InterestedPersonModal({ person, onClose }: Props) {
     <div
       className="fixed inset-0 bg-black/50 flex items-end md:items-center justify-center z-[60]"
       style={{ top: "var(--app-vv-top, 0px)", height: "var(--app-vv-height, 100dvh)" }}
-      onClick={(e) => e.target === e.currentTarget && onClose()}
+      onClick={(e) => {
+        if (e.target !== e.currentTarget) return;
+        // Never discard unsaved edits or an open confirmation from an
+        // outside click; the user must use Guardar or Cancelar explicitly.
+        if (dirty || confirmSave) return;
+        onClose();
+      }}
     >
       <div className="bg-surface rounded-t-2xl md:rounded-2xl w-full max-w-lg md:mx-4 shadow-2xl max-h-[92dvh] md:max-h-[90dvh] flex flex-col overflow-hidden">
         {/* Header */}
@@ -324,7 +365,9 @@ export default function InterestedPersonModal({ person, onClose }: Props) {
             )}
             <button
               onClick={onClose}
-              className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1"
+              disabled={dirty || confirmSave}
+              aria-label={t("interested.cancel")}
+              className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <span className="material-symbols-outlined">close</span>
             </button>
@@ -341,7 +384,10 @@ export default function InterestedPersonModal({ person, onClose }: Props) {
               </label>
               <input
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  markDirty();
+                }}
                 className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-primary"
               />
             </div>
@@ -351,7 +397,10 @@ export default function InterestedPersonModal({ person, onClose }: Props) {
               </label>
               <input
                 value={lastName}
-                onChange={(e) => setLastName(e.target.value)}
+                onChange={(e) => {
+                  setLastName(e.target.value);
+                  markDirty();
+                }}
                 className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-primary"
               />
             </div>
@@ -363,7 +412,10 @@ export default function InterestedPersonModal({ person, onClose }: Props) {
             <SegmentedControl
               fullWidth
               value={gender}
-              onChange={(v) => setGender(v)}
+              onChange={(v) => {
+                setGender(v);
+                markDirty();
+              }}
               options={(["male", "female", "other"] as const).map((g) => ({
                 value: g,
                 label: g === "male" ? t("interested.male") : g === "female" ? t("interested.female") : t("interested.unspecified"),
@@ -378,7 +430,10 @@ export default function InterestedPersonModal({ person, onClose }: Props) {
               type="number"
               min={0}
               value={age}
-              onChange={(e) => setAge(e.target.value)}
+              onChange={(e) => {
+                setAge(e.target.value);
+                markDirty();
+              }}
               placeholder="0"
               className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-primary"
             />
@@ -394,7 +449,10 @@ export default function InterestedPersonModal({ person, onClose }: Props) {
                   variant="solid"
                   color={opt.color}
                   selected={status === opt.id}
-                  onClick={() => setStatus(opt.id)}
+                  onClick={() => {
+                    setStatus(opt.id);
+                    markDirty();
+                  }}
                 >
                   <span
                     className="size-2 rounded-full"
@@ -433,13 +491,18 @@ export default function InterestedPersonModal({ person, onClose }: Props) {
               <div className="px-4 pb-4 space-y-4 border-t border-slate-100 dark:border-slate-800 pt-4">
                 {/* Address input */}
                 <div>
-                  <label className="block text-sm font-semibold mb-1">{t("interested.address")}</label>
+                  <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                    {t("interested.manualAddress")}
+                  </label>
                   <textarea
                     ref={addressRef}
                     value={address}
-                    onChange={(e) => setAddress(e.target.value)}
-                    rows={1}
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-primary resize-none overflow-hidden"
+                    onChange={(e) => {
+                      setAddress(e.target.value);
+                      markDirty();
+                    }}
+                    rows={3}
+                    className="w-full min-h-[96px] max-h-48 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-primary resize-none overflow-y-auto"
                   />
                 </div>
 
@@ -529,7 +592,10 @@ export default function InterestedPersonModal({ person, onClose }: Props) {
             <input
               type="date"
               value={initialConversationDate}
-              onChange={(e) => setInitialConversationDate(e.target.value)}
+              onChange={(e) => {
+                setInitialConversationDate(e.target.value);
+                markDirty();
+              }}
               className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-primary"
             />
           </div>
@@ -543,13 +609,19 @@ export default function InterestedPersonModal({ person, onClose }: Props) {
               <input
                 type="date"
                 value={nextVisitDate}
-                onChange={(e) => setNextVisitDate(e.target.value)}
+                onChange={(e) => {
+                  setNextVisitDate(e.target.value);
+                  markDirty();
+                }}
                 className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-primary"
               />
               <input
                 type="time"
                 value={nextVisitTime}
-                onChange={(e) => setNextVisitTime(e.target.value)}
+                onChange={(e) => {
+                  setNextVisitTime(e.target.value);
+                  markDirty();
+                }}
                 className="w-[7.5rem] px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-primary"
               />
             </div>
@@ -558,7 +630,10 @@ export default function InterestedPersonModal({ person, onClose }: Props) {
               <div className="mt-2">
                 <button
                   type="button"
-                  onClick={() => setNextVisitWeeklyDay(nextVisitWeeklyDay !== null ? null : 0)}
+                  onClick={() => {
+                    setNextVisitWeeklyDay(nextVisitWeeklyDay !== null ? null : 0);
+                    markDirty();
+                  }}
                   className={cn(
                     "flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors",
                     nextVisitWeeklyDay !== null
@@ -584,7 +659,10 @@ export default function InterestedPersonModal({ person, onClose }: Props) {
                     <button
                       key={day}
                       type="button"
-                      onClick={() => setNextVisitWeeklyDay(day)}
+                      onClick={() => {
+                        setNextVisitWeeklyDay(day);
+                        markDirty();
+                      }}
                       className={cn(
                         "flex-1 py-1.5 rounded-lg text-xs font-semibold transition-colors",
                         nextVisitWeeklyDay === day
@@ -621,7 +699,10 @@ export default function InterestedPersonModal({ person, onClose }: Props) {
                id="interested-comments"
                ref={commentsRef}
                value={comments}
-               onChange={(e) => setComments(e.target.value)}
+               onChange={(e) => {
+                  setComments(e.target.value);
+                  markDirty();
+                }}
                onKeyDown={handleCommentsKeyDown}
                rows={1}
               className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-primary resize-none overflow-hidden"
@@ -632,7 +713,10 @@ export default function InterestedPersonModal({ person, onClose }: Props) {
           {isEditing && (
             <button
               type="button"
-              onClick={() => setCompleted(!completed)}
+              onClick={() => {
+                setCompleted(!completed);
+                markDirty();
+              }}
               className={cn(
                 "w-full flex items-center gap-3 px-4 py-3 rounded-xl border-2 transition-all",
                 completed
@@ -689,13 +773,72 @@ export default function InterestedPersonModal({ person, onClose }: Props) {
         </div>
 
           <div className="shrink-0 border-t border-slate-100 dark:border-slate-800 bg-surface p-4 md:p-6 pt-3 md:pt-4 pb-[calc(env(safe-area-inset-bottom)_+_1rem)] md:pb-6">
-            <button
-              type="submit"
-              disabled={saving}
-              className="w-full py-3 bg-primary text-white rounded-xl font-bold hover:opacity-90 active:scale-95 transition-all disabled:opacity-60"
-            >
-              {t("interested.save")}
-            </button>
+            {confirmSave ? (
+              <div
+                role="alertdialog"
+                aria-label={t("interested.confirmSave")}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    e.preventDefault();
+                    setConfirmSave(false);
+                  }
+                }}
+                className="rounded-xl border border-amber-300 bg-amber-50 p-3 dark:border-amber-800 dark:bg-amber-950/30"
+              >
+                <p className="text-sm font-semibold text-amber-900 dark:text-amber-100">
+                  {t("interested.confirmSave")}
+                </p>
+                <p className="mt-0.5 text-xs text-amber-700/80 dark:text-amber-200/70">
+                  {t("interested.confirmSaveDesc")}
+                </p>
+                <div className="mt-3 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmSave(false)}
+                    className="min-h-10 rounded-xl border border-slate-200 bg-surface px-4 text-sm font-semibold text-slate-600 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                  >
+                    {t("interested.cancel")}
+                  </button>
+                  <button
+                    ref={confirmSaveRef}
+                    type="button"
+                    onClick={performSave}
+                    disabled={saving}
+                    className="min-h-10 rounded-xl bg-primary px-4 text-sm font-bold text-white transition-opacity hover:opacity-90 disabled:opacity-60"
+                  >
+                    {t("interested.save")}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <span
+                  className={cn(
+                    "text-xs font-semibold text-amber-600 dark:text-amber-400",
+                    !dirty && "invisible",
+                  )}
+                  aria-live="polite"
+                >
+                  {t("interested.unsavedChanges")}
+                </span>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="min-h-11 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-600 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                  >
+                    {t("interested.cancel")}
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="min-h-11 rounded-xl bg-primary px-4 text-sm font-bold text-white transition-opacity hover:opacity-90 disabled:opacity-60"
+                  >
+                    {t("interested.save")}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </form>
       </div>
