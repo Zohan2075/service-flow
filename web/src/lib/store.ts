@@ -29,6 +29,7 @@ import type {
   TimerLogEntry,
   ProgramTombstone,
 } from "@/types/presiding";
+import type { Task, TaskLabel, TaskList, TaskRecurrence } from "@/types/tasks";
 import {
   buildS38Sections,
   getDefaultPresidingConfig,
@@ -286,6 +287,11 @@ interface AppState {
   // time tools (Tiempo tab)
   timeTools: TimeToolsState;
 
+  // tasks (Tareas)
+  taskLists: TaskList[];
+  taskLabels: TaskLabel[];
+  tasks: Task[];
+
   // auth actions
   setProfile: (p: UserProfile | null) => void;
   signOut: () => void;
@@ -332,6 +338,37 @@ interface AppState {
   deleteInterestedStatus: (id: string) => { reassignedTo: string; affectedCount: number } | null;
   updateInterestedStatus: (id: string, patch: Partial<InterestedStatusConfig>) => void;
   reorderInterestedStatuses: (orderedIds: string[]) => void;
+
+  // task actions
+  ensureTaskDefaults: () => string;
+  addTaskList: (input: { name: string; color: string; icon: string }) => string;
+  updateTaskList: (id: string, patch: Partial<TaskList>) => void;
+  deleteTaskList: (id: string) => void;
+  reorderTaskLists: (orderedIds: string[]) => void;
+  addTaskLabel: (input: { name: string; color: string }) => string;
+  updateTaskLabel: (id: string, patch: Partial<TaskLabel>) => void;
+  deleteTaskLabel: (id: string) => void;
+  addTask: (input: {
+    list_id?: string | null;
+    parent_id?: string | null;
+    title: string;
+    notes?: string | null;
+    due_date?: string | null;
+    due_time?: string | null;
+    starred?: boolean;
+    recurrence?: TaskRecurrence;
+    label_ids?: string[];
+  }) => string;
+  updateTask: (
+    id: string,
+    patch: Partial<Omit<Task, "id" | "created_at" | "list_id" | "parent_id">>,
+  ) => void;
+  toggleTaskCompleted: (id: string) => void;
+  deleteTask: (id: string) => Task[];
+  restoreTasks: (tasks: Task[]) => void;
+  reorderTasks: (orderedIds: string[]) => void;
+  moveTaskToList: (id: string, listId: string) => void;
+  addSubtask: (parentId: string, title: string) => string;
 
   // transient navigation state
   setViewedMonth: (date: Date) => void;
@@ -501,6 +538,190 @@ function withPendingSync<T extends object>(state: T): T & { syncMetadata: SyncMe
   return {
     ...state,
     syncMetadata: createPendingSyncMetadata(),
+  };
+}
+
+// ─── Tasks (Tareas) helpers ──────────────────────────────────────────────────
+
+const TASK_DEFAULT_COLOR = "#2094f3";
+const TASK_LABEL_DEFAULT_COLOR = "#64748b";
+const TASK_ICON_DEFAULT = "checklist";
+
+function createDefaultTaskList(
+  settings: Pick<AppSettings, "accentColor">
+): TaskList {
+  const timestamp = now();
+  return {
+    id: uuid(),
+    name: "",
+    color: settings.accentColor || TASK_DEFAULT_COLOR,
+    icon: TASK_ICON_DEFAULT,
+    sort_order: 0,
+    is_default: true,
+    created_at: timestamp,
+    updated_at: timestamp,
+  };
+}
+
+/** Guarantees at least one list and exactly one default list. */
+function ensureTaskLists(
+  lists: TaskList[],
+  settings: Pick<AppSettings, "accentColor">
+): TaskList[] {
+  if (lists.length === 0) {
+    return [createDefaultTaskList(settings)];
+  }
+  if (lists.some((list) => list.is_default)) {
+    return lists;
+  }
+  return lists.map((list, index) =>
+    index === 0 ? { ...list, is_default: true } : list
+  );
+}
+
+function normalizeTaskLists(raw: unknown): TaskList[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .flatMap((value, index) => {
+      const item = value as Partial<TaskList> | null;
+      if (!item || typeof item.id !== "string" || item.id === "") return [];
+      return [
+        {
+          id: item.id,
+          name: typeof item.name === "string" ? item.name : "",
+          color: typeof item.color === "string" ? item.color : TASK_DEFAULT_COLOR,
+          icon: typeof item.icon === "string" ? item.icon : TASK_ICON_DEFAULT,
+          sort_order:
+            typeof item.sort_order === "number" && Number.isFinite(item.sort_order)
+              ? item.sort_order
+              : index,
+          is_default: item.is_default === true,
+          created_at: typeof item.created_at === "string" ? item.created_at : now(),
+          updated_at: typeof item.updated_at === "string" ? item.updated_at : now(),
+        } satisfies TaskList,
+      ];
+    })
+    .sort((a, b) => a.sort_order - b.sort_order);
+}
+
+function normalizeTaskLabels(raw: unknown): TaskLabel[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((value) => {
+    const item = value as Partial<TaskLabel> | null;
+    if (!item || typeof item.id !== "string" || item.id === "") return [];
+    return [
+      {
+        id: item.id,
+        name: typeof item.name === "string" ? item.name : "",
+        color:
+          typeof item.color === "string" ? item.color : TASK_LABEL_DEFAULT_COLOR,
+        created_at: typeof item.created_at === "string" ? item.created_at : now(),
+        updated_at: typeof item.updated_at === "string" ? item.updated_at : now(),
+      } satisfies TaskLabel,
+    ];
+  });
+}
+
+function normalizeTask(raw: unknown): Task | null {
+  const item = raw as Partial<Task> | null;
+  if (!item || typeof item.id !== "string" || item.id === "") return null;
+  if (typeof item.list_id !== "string" || item.list_id === "") return null;
+  const recurrence: TaskRecurrence =
+    item.recurrence === "daily" ||
+    item.recurrence === "weekly" ||
+    item.recurrence === "monthly"
+      ? item.recurrence
+      : "none";
+  return {
+    id: item.id,
+    list_id: item.list_id,
+    parent_id:
+      typeof item.parent_id === "string" && item.parent_id !== ""
+        ? item.parent_id
+        : null,
+    title: typeof item.title === "string" ? item.title : "",
+    notes: typeof item.notes === "string" ? item.notes : null,
+    due_date:
+      typeof item.due_date === "string" && LOCAL_DATE_KEY_PATTERN.test(item.due_date)
+        ? item.due_date
+        : null,
+    due_time:
+      typeof item.due_time === "string" && /^\d{2}:\d{2}/.test(item.due_time)
+        ? item.due_time.slice(0, 5)
+        : null,
+    completed: item.completed === true,
+    completed_at:
+      typeof item.completed_at === "string" ? item.completed_at : null,
+    starred: item.starred === true,
+    recurrence,
+    recurrence_spawned: item.recurrence_spawned === true,
+    label_ids: Array.isArray(item.label_ids)
+      ? item.label_ids.filter((id): id is string => typeof id === "string")
+      : [],
+    sort_order:
+      typeof item.sort_order === "number" && Number.isFinite(item.sort_order)
+        ? item.sort_order
+        : 0,
+    created_at: typeof item.created_at === "string" ? item.created_at : now(),
+    updated_at: typeof item.updated_at === "string" ? item.updated_at : now(),
+  };
+}
+
+function normalizeTasks(raw: unknown): Task[] {
+  if (!Array.isArray(raw)) return [];
+  const normalized = raw
+    .map(normalizeTask)
+    .filter((task): task is Task => task !== null);
+  const ids = new Set(normalized.map((task) => task.id));
+  return normalized.map((task) =>
+    task.parent_id && !ids.has(task.parent_id)
+      ? { ...task, parent_id: null }
+      : task
+  );
+}
+
+/** Next due date for a recurring task, preserving the local calendar day. */
+function nextRecurrenceDate(
+  dateKey: string,
+  recurrence: TaskRecurrence
+): string | null {
+  if (recurrence === "none") return null;
+  const base = parseLocalDateKey(dateKey);
+  if (!base) return null;
+  const next =
+    recurrence === "daily"
+      ? addDays(base, 1)
+      : recurrence === "weekly"
+        ? addDays(base, 7)
+        : addMonths(base, 1);
+  const month = String(next.getMonth() + 1).padStart(2, "0");
+  const day = String(next.getDate()).padStart(2, "0");
+  return `${next.getFullYear()}-${month}-${day}`;
+}
+
+/**
+ * Builds the open copy for the next occurrence of a recurring task. Returns
+ * null when the task does not repeat, has no due date, or already spawned.
+ */
+function buildNextTaskOccurrence(task: Task, timestamp: string): Task | null {
+  if (
+    task.recurrence === "none" ||
+    task.recurrence_spawned ||
+    !task.due_date
+  ) {
+    return null;
+  }
+  const dueDate = nextRecurrenceDate(task.due_date, task.recurrence);
+  if (!dueDate) return null;
+  return {
+    ...task,
+    id: uuid(),
+    completed: false,
+    completed_at: null,
+    recurrence_spawned: false,
+    due_date: dueDate,
+    created_at: timestamp,
+    updated_at: timestamp,
   };
 }
 
@@ -1217,6 +1438,9 @@ presidingConfig: getDefaultPresidingConfig(),
       presidingTombstones: [],
       commentsConfig: getDefaultCommentsConfig(),
       timeTools: getDefaultTimeTools(),
+      taskLists: [],
+      taskLabels: [],
+      tasks: [],
 
       // â”€â”€ Auth â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
       setProfile: (p) =>
@@ -1246,6 +1470,9 @@ presidingConfig: getDefaultPresidingConfig(),
                 presidingSessions: [],
                 presidingTombstones: [],
                 commentsConfig: getDefaultCommentsConfig(),
+                taskLists: [],
+                taskLabels: [],
+                tasks: [],
             };
           }
 
@@ -1268,6 +1495,9 @@ presidingConfig: getDefaultPresidingConfig(),
             presidingSessions: [],
             presidingTombstones: [],
             commentsConfig: getDefaultCommentsConfig(),
+            taskLists: [],
+            taskLabels: [],
+            tasks: [],
         }),
 
       // â”€â”€ Settings / Profile â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -1762,7 +1992,9 @@ presidingConfig: getDefaultPresidingConfig(),
             const hasTimeEntries = (file.time_entries ?? []).length > 0;
             const hasGoals = Array.isArray(file.goals) && file.goals.length > 0;
             const hasInterested = (file.interested_people ?? []).length > 0;
-            if (!hasTimeEntries && !hasGoals && !hasInterested) {
+            const hasTasks = Array.isArray(file.tasks) && file.tasks.length > 0;
+            const hasTaskLists = Array.isArray(file.task_lists) && file.task_lists.length > 0;
+            if (!hasTimeEntries && !hasGoals && !hasInterested && !hasTasks && !hasTaskLists) {
               console.warn("[ServiceFlow] importData blocked: backup file has no data arrays");
               return {}; // No-op â€” preserve existing data
             }
@@ -1803,6 +2035,15 @@ const nextTombstones = remoteProgram?.tombstones
              presidingSessions: nextSessions,
              presidingTombstones: nextTombstones,
             commentsConfig: remoteComments?.config ? migrateCommentsConfig(remoteComments.config) : s.commentsConfig,
+            taskLists: Array.isArray(file.task_lists)
+              ? ensureTaskLists(normalizeTaskLists(file.task_lists), settings)
+              : s.taskLists,
+            taskLabels: Array.isArray(file.task_labels)
+              ? normalizeTaskLabels(file.task_labels)
+              : s.taskLabels,
+            tasks: Array.isArray(file.tasks)
+              ? normalizeTasks(file.tasks)
+              : s.tasks,
             syncMetadata:
               options?.source === "remote"
                 ? INITIAL_SYNC_METADATA
@@ -2300,6 +2541,298 @@ resetPresidingConfig: () =>
           timeTools: { ...s.timeTools, widgetMode: mode },
         })),
 
+      // ── Tasks (Tareas) ──────────────────────────────────────────────────
+      ensureTaskDefaults: () => {
+        const state = get();
+        if (state.taskLists.length > 0) {
+          return (
+            state.taskLists.find((list) => list.is_default) ??
+            state.taskLists[0]
+          ).id;
+        }
+        const list = createDefaultTaskList(state.settings);
+        set(withPendingSync({ taskLists: [list] }));
+        return list.id;
+      },
+
+      addTaskList: (input) => {
+        const id = uuid();
+        set((s) =>
+          withPendingSync({
+            taskLists: [
+              ...s.taskLists,
+              {
+                id,
+                name: input.name.trim(),
+                color: input.color || s.settings.accentColor,
+                icon: input.icon || TASK_ICON_DEFAULT,
+                sort_order: s.taskLists.length,
+                is_default: s.taskLists.length === 0,
+                created_at: now(),
+                updated_at: now(),
+              },
+            ],
+          })
+        );
+        return id;
+      },
+
+      updateTaskList: (id, patch) =>
+        set((s) =>
+          withPendingSync({
+            taskLists: s.taskLists.map((list) =>
+              list.id === id
+                ? {
+                    ...list,
+                    ...patch,
+                    id: list.id,
+                    sort_order:
+                      typeof patch.sort_order === "number"
+                        ? patch.sort_order
+                        : list.sort_order,
+                    updated_at: now(),
+                  }
+                : list
+            ),
+          })
+        ),
+
+      deleteTaskList: (id) =>
+        set((s) => {
+          const removedTaskIds = new Set(
+            s.tasks.filter((task) => task.list_id === id).map((task) => task.id)
+          );
+          s.tasks.forEach((task) => {
+            if (task.parent_id && removedTaskIds.has(task.parent_id)) {
+              removedTaskIds.add(task.id);
+            }
+          });
+          return withPendingSync({
+            taskLists: ensureTaskLists(
+              s.taskLists.filter((list) => list.id !== id),
+              s.settings
+            ),
+            tasks: s.tasks.filter((task) => !removedTaskIds.has(task.id)),
+          });
+        }),
+
+      reorderTaskLists: (orderedIds) =>
+        set((s) => {
+          const byId = new Map(s.taskLists.map((list) => [list.id, list]));
+          const ordered = orderedIds
+            .map((id) => byId.get(id))
+            .filter((list): list is TaskList => Boolean(list));
+          if (ordered.length === 0) return {};
+          const rest = s.taskLists.filter(
+            (list) => !orderedIds.includes(list.id)
+          );
+          return withPendingSync({
+            taskLists: [...ordered, ...rest].map((list, index) => ({
+              ...list,
+              sort_order: index,
+            })),
+          });
+        }),
+
+      addTaskLabel: (input) => {
+        const id = uuid();
+        set((s) =>
+          withPendingSync({
+            taskLabels: [
+              ...s.taskLabels,
+              {
+                id,
+                name: input.name.trim(),
+                color: input.color || TASK_LABEL_DEFAULT_COLOR,
+                created_at: now(),
+                updated_at: now(),
+              },
+            ],
+          })
+        );
+        return id;
+      },
+
+      updateTaskLabel: (id, patch) =>
+        set((s) =>
+          withPendingSync({
+            taskLabels: s.taskLabels.map((label) =>
+              label.id === id
+                ? { ...label, ...patch, id: label.id, updated_at: now() }
+                : label
+            ),
+          })
+        ),
+
+      deleteTaskLabel: (id) =>
+        set((s) =>
+          withPendingSync({
+            taskLabels: s.taskLabels.filter((label) => label.id !== id),
+            tasks: s.tasks.map((task) =>
+              task.label_ids.includes(id)
+                ? {
+                    ...task,
+                    label_ids: task.label_ids.filter(
+                      (labelId) => labelId !== id
+                    ),
+                    updated_at: now(),
+                  }
+                : task
+            ),
+          })
+        ),
+
+      addTask: (input) => {
+        let listId = input.list_id ?? null;
+        if (!listId) {
+          listId = get().ensureTaskDefaults();
+        }
+        const state = get();
+        const parent = input.parent_id
+          ? state.tasks.find((task) => task.id === input.parent_id)
+          : undefined;
+        if (parent) {
+          listId = parent.list_id;
+        }
+        const timestamp = now();
+        const siblings = state.tasks.filter(
+          (task) =>
+            task.list_id === listId &&
+            (task.parent_id ?? null) === (input.parent_id ?? null)
+        );
+        const task: Task = {
+          id: uuid(),
+          list_id: listId,
+          parent_id: input.parent_id ?? null,
+          title: input.title.trim(),
+          notes:
+            typeof input.notes === "string" && input.notes.trim() !== ""
+              ? input.notes
+              : null,
+          due_date: input.due_date ?? parent?.due_date ?? null,
+          due_time: input.due_time ?? null,
+          completed: false,
+          completed_at: null,
+          starred: input.starred ?? false,
+          recurrence: input.recurrence ?? "none",
+          recurrence_spawned: false,
+          label_ids: input.label_ids ?? [],
+          sort_order: siblings.length,
+          created_at: timestamp,
+          updated_at: timestamp,
+        };
+        set((s) => withPendingSync({ tasks: [...s.tasks, task] }));
+        return task.id;
+      },
+
+      updateTask: (id, patch) =>
+        set((s) => {
+          const timestamp = now();
+          return withPendingSync({
+            tasks: s.tasks.map((task) => {
+              if (task.id !== id) return task;
+              const next: Task = { ...task, ...patch, updated_at: timestamp };
+              if (Object.prototype.hasOwnProperty.call(patch, "completed")) {
+                next.completed_at = patch.completed
+                  ? task.completed_at ?? timestamp
+                  : null;
+              }
+              return next;
+            }),
+          });
+        }),
+
+      toggleTaskCompleted: (id) =>
+        set((s) => {
+          const task = s.tasks.find((candidate) => candidate.id === id);
+          if (!task) return {};
+          const timestamp = now();
+          const completing = !task.completed;
+          let tasks = s.tasks.map((candidate) =>
+            candidate.id === id
+              ? {
+                  ...candidate,
+                  completed: completing,
+                  completed_at: completing ? timestamp : null,
+                  // Keep recurrence_spawned on reopen: the next occurrence
+                  // already exists, so re-completing must not duplicate it.
+                  updated_at: timestamp,
+                }
+              : candidate
+          );
+          if (completing) {
+            const nextOccurrence = buildNextTaskOccurrence(task, timestamp);
+            if (nextOccurrence) {
+              tasks = tasks.map((candidate) =>
+                candidate.id === id
+                  ? { ...candidate, recurrence_spawned: true }
+                  : candidate
+              );
+              tasks = [...tasks, nextOccurrence];
+            }
+          }
+          return withPendingSync({ tasks });
+        }),
+
+      deleteTask: (id) => {
+        const state = get();
+        if (!state.tasks.some((task) => task.id === id)) return [];
+        const removedIds = new Set<string>([id]);
+        state.tasks.forEach((task) => {
+          if (task.parent_id === id) removedIds.add(task.id);
+        });
+        const removed = state.tasks.filter((task) => removedIds.has(task.id));
+        set(
+          withPendingSync({
+            tasks: state.tasks.filter((task) => !removedIds.has(task.id)),
+          })
+        );
+        return removed;
+      },
+
+      restoreTasks: (items) =>
+        set((s) => {
+          const existing = new Set(s.tasks.map((task) => task.id));
+          const restored = items.filter((task) => !existing.has(task.id));
+          return restored.length > 0
+            ? withPendingSync({ tasks: [...s.tasks, ...restored] })
+            : {};
+        }),
+
+      reorderTasks: (orderedIds) =>
+        set((s) => {
+          const orderMap = new Map(
+            orderedIds.map((id, index) => [id, index] as const)
+          );
+          if (orderMap.size === 0) return {};
+          return withPendingSync({
+            tasks: s.tasks.map((task) =>
+              orderMap.has(task.id)
+                ? {
+                    ...task,
+                    sort_order: orderMap.get(task.id) ?? task.sort_order,
+                    updated_at: now(),
+                  }
+                : task
+            ),
+          });
+        }),
+
+      moveTaskToList: (id, listId) =>
+        set((s) => {
+          const timestamp = now();
+          return withPendingSync({
+            tasks: s.tasks.map((task) =>
+              task.id === id || task.parent_id === id
+                ? { ...task, list_id: listId, updated_at: timestamp }
+                : task
+            ),
+          });
+        }),
+
+      addSubtask: (parentId, title) =>
+        get().addTask({ parent_id: parentId, title }),
+
       resetData: () =>
         set(
            withPendingSync({
@@ -2317,6 +2850,9 @@ presidingConfig: getDefaultPresidingConfig(),
              presidingSessions: [],
              presidingTombstones: collectProgramTombstones(get()),
              commentsConfig: getDefaultCommentsConfig(),
+             taskLists: ensureTaskLists([], INITIAL_SETTINGS),
+             taskLabels: [],
+             tasks: [],
            })
         ),
     }),
@@ -2340,6 +2876,9 @@ presidingConfig: state.presidingConfig,
           presidingTombstones: state.presidingTombstones,
           commentsConfig: state.commentsConfig,
           timeTools: state.timeTools,
+          taskLists: state.taskLists,
+          taskLabels: state.taskLabels,
+          tasks: state.tasks,
       }) as unknown as AppState,
       // CRITICAL: Prevent stale IndexedDB data from overwriting freshly-synced
       // Supabase data. If current state has real data (sync already imported),
@@ -2350,7 +2889,8 @@ presidingConfig: state.presidingConfig,
         const hasCurrentData =
           current.timeEntries.length > 0 ||
           current.interestedPeople.length > 0 ||
-          current.goals.length > 0;
+          current.goals.length > 0 ||
+          current.tasks.length > 0;
 
         const settings = normalizeSettings({
           ...current.settings,
@@ -2388,6 +2928,15 @@ presidingConfig: migratePresidingConfig(p.presidingConfig ?? current.presidingCo
              presidingTombstones: migrateProgramTombstones(p.presidingTombstones ?? current.presidingTombstones),
              commentsConfig: migrateCommentsConfig(p.commentsConfig ?? current.commentsConfig),
              timeTools: normalizeTimeTools(p.timeTools ?? current.timeTools),
+             taskLists: normalizeTaskLists(
+               hasCurrentData ? current.taskLists : (p.taskLists ?? current.taskLists),
+             ),
+             taskLabels: normalizeTaskLabels(
+               hasCurrentData ? current.taskLabels : (p.taskLabels ?? current.taskLabels),
+             ),
+             tasks: normalizeTasks(
+               hasCurrentData ? current.tasks : (p.tasks ?? current.tasks),
+             ),
         };
       },
     }
@@ -2404,6 +2953,9 @@ export function serializeBackup(state: {
   goals?: GoalDefinition[];
   interestedPeople?: InterestedPerson[];
   interestedStatuses?: InterestedStatusConfig[];
+  taskLists?: TaskList[];
+  taskLabels?: TaskLabel[];
+  tasks?: Task[];
 }): BackupFile {
   return {
     version: 1,
@@ -2415,6 +2967,9 @@ export function serializeBackup(state: {
     goals: state.goals ?? [],
     interested_people: state.interestedPeople ?? [],
     interested_statuses: state.interestedStatuses ?? [],
+    task_lists: state.taskLists ?? [],
+    task_labels: state.taskLabels ?? [],
+    tasks: state.tasks ?? [],
   };
 }
 
@@ -2434,6 +2989,15 @@ export function deserializeBackup(raw: unknown): BackupFile {
   }
   if (Object.prototype.hasOwnProperty.call(obj, "interested_people") && !Array.isArray(obj.interested_people)) {
     throw new Error("Invalid backup file: interested_people must be an array");
+  }
+  if (Object.prototype.hasOwnProperty.call(obj, "task_lists") && obj.task_lists != null && !Array.isArray(obj.task_lists)) {
+    throw new Error("Invalid backup file: task_lists must be an array");
+  }
+  if (Object.prototype.hasOwnProperty.call(obj, "task_labels") && obj.task_labels != null && !Array.isArray(obj.task_labels)) {
+    throw new Error("Invalid backup file: task_labels must be an array");
+  }
+  if (Object.prototype.hasOwnProperty.call(obj, "tasks") && obj.tasks != null && !Array.isArray(obj.tasks)) {
+    throw new Error("Invalid backup file: tasks must be an array");
   }
   return obj as unknown as BackupFile;
 }

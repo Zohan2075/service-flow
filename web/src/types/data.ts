@@ -1,6 +1,8 @@
 // ─── Domain Types ────────────────────────────────────────────────────────────
 // Single-user data model: one JSON file holds everything.
 
+import type { Task, TaskLabel, TaskList } from "./tasks";
+
 export interface UserProfile {
   google_id: string;
   name: string;
@@ -234,6 +236,9 @@ program?: {
   comments?: {
     config: unknown;
   } | null;
+  task_lists?: TaskList[];
+  task_labels?: TaskLabel[];
+  tasks?: Task[];
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────

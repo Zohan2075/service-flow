@@ -22,6 +22,7 @@ export default function MobileNavBar() {
       s.timeEntries.length > 0 ||
       s.interestedPeople.length > 0 ||
       s.goals.length > 0 ||
+      s.tasks.length > 0 ||
       s.serviceTypes.length > 1, // >1 because there's always a default
   );
 
@@ -39,6 +40,7 @@ export default function MobileNavBar() {
       { href: "/reports", icon: "analytics", labelKey: "nav.reports" as const },
       ...(programEnabled ? [{ href: "/presiding", icon: "menu_book", labelKey: "nav.program" as const }] : []),
       { href: "/interested", icon: "people", labelKey: "nav.interested" as const },
+      { href: "/tasks", icon: "checklist", labelKey: "nav.tasks" as const },
       { href: "/settings", icon: "settings", labelKey: "nav.settings" as const },
     ];
     return all;

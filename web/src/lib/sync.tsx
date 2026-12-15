@@ -48,6 +48,9 @@ function isRemoteEmpty(state: {
   interestedPeople: unknown[];
   program?: { config?: { weeks?: unknown[] }; sessions?: unknown[]; tombstones?: unknown[] } | null;
   comments?: { config?: { categories?: unknown[]; boxesByWeek?: Record<string, unknown[]> } } | null;
+  taskLists?: unknown[];
+  taskLabels?: unknown[];
+  tasks?: unknown[];
 }) {
   const hasProgramData = Boolean(
     state.program && (
@@ -69,6 +72,9 @@ function isRemoteEmpty(state: {
     state.interestedPeople.length === 0
     && !hasProgramData
     && !hasCommentsData
+    && (state.taskLists ?? []).length === 0
+    && (state.taskLabels ?? []).length === 0
+    && (state.tasks ?? []).length === 0
   );
 }
 
@@ -122,7 +128,10 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       store.presidingConfig.weeks.length > 0 ||
       store.presidingSessions.length > 0 ||
       store.commentsConfig.categories.length > 0 ||
-      Object.values(store.commentsConfig.boxesByWeek).some((boxes) => boxes.length > 0);
+      Object.values(store.commentsConfig.boxesByWeek).some((boxes) => boxes.length > 0) ||
+      store.taskLists.length > 0 ||
+      store.taskLabels.length > 0 ||
+      store.tasks.length > 0;
 
     // SAFETY: Never push empty data — always pull first to check if remote
     // has data. Last line of defense against overwriting Supabase with an
@@ -137,7 +146,10 @@ export function SyncProvider({ children }: { children: ReactNode }) {
           remote.goals.length > 0 ||
           remote.interestedPeople.length > 0 ||
            Boolean(remote.program && (remote.program.config.weeks.length > 0 || remote.program.sessions.length > 0 || remote.program.tombstones.length > 0)) ||
-           Boolean(remote.comments && (remote.comments.config.categories.length > 0 || Object.values(remote.comments.config.boxesByWeek ?? {}).some((boxes) => (boxes ?? []).length > 0)));
+           Boolean(remote.comments && (remote.comments.config.categories.length > 0 || Object.values(remote.comments.config.boxesByWeek ?? {}).some((boxes) => (boxes ?? []).length > 0))) ||
+           remote.taskLists.length > 0 ||
+           remote.taskLabels.length > 0 ||
+           remote.tasks.length > 0;
 
         if (remoteHasData) {
           importData(
@@ -153,6 +165,9 @@ export function SyncProvider({ children }: { children: ReactNode }) {
               interested_statuses: remote.interestedStatuses,
               program: remote.program,
               comments: remote.comments,
+              task_lists: remote.taskLists,
+              task_labels: remote.taskLabels,
+              tasks: remote.tasks,
             },
             { source: "remote" },
           );
@@ -180,6 +195,9 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         interestedStatuses: store.interestedStatuses,
        program: { config: store.presidingConfig, prefs: store.presidingPrefs, sessions: store.presidingSessions, tombstones: store.presidingTombstones },
        comments: { config: store.commentsConfig },
+       taskLists: store.taskLists,
+       taskLabels: store.taskLabels,
+       tasks: store.tasks,
       },
       userId,
     );
@@ -262,7 +280,10 @@ export function SyncProvider({ children }: { children: ReactNode }) {
             store.presidingConfig.weeks.length > 0 ||
             store.presidingSessions.length > 0 ||
             store.commentsConfig.categories.length > 0 ||
-            Object.values(store.commentsConfig.boxesByWeek).some((boxes) => boxes.length > 0);
+            Object.values(store.commentsConfig.boxesByWeek).some((boxes) => boxes.length > 0) ||
+            store.taskLists.length > 0 ||
+            store.taskLabels.length > 0 ||
+            store.tasks.length > 0;
 
           const remoteHasData =
             remote.serviceTypes.length > 0 ||
@@ -270,7 +291,10 @@ export function SyncProvider({ children }: { children: ReactNode }) {
             remote.goals.length > 0 ||
             remote.interestedPeople.length > 0 ||
              Boolean(remote.program && (remote.program.config.weeks.length > 0 || remote.program.sessions.length > 0 || remote.program.tombstones.length > 0)) ||
-             Boolean(remote.comments && (remote.comments.config.categories.length > 0 || Object.values(remote.comments.config.boxesByWeek ?? {}).some((boxes) => (boxes ?? []).length > 0)));
+             Boolean(remote.comments && (remote.comments.config.categories.length > 0 || Object.values(remote.comments.config.boxesByWeek ?? {}).some((boxes) => (boxes ?? []).length > 0))) ||
+             remote.taskLists.length > 0 ||
+             remote.taskLabels.length > 0 ||
+             remote.tasks.length > 0;
 
           if (remoteHasData) {
             // Remote has data — import it (this is the primary source of truth)
@@ -287,6 +311,9 @@ export function SyncProvider({ children }: { children: ReactNode }) {
                 interested_statuses: remote.interestedStatuses,
                 program: remote.program,
                 comments: remote.comments,
+                task_lists: remote.taskLists,
+                task_labels: remote.taskLabels,
+                tasks: remote.tasks,
               },
               { source: "remote" },
             );
@@ -325,7 +352,10 @@ export function SyncProvider({ children }: { children: ReactNode }) {
               store.presidingConfig.weeks.length > 0 ||
               store.presidingSessions.length > 0 ||
               store.commentsConfig.categories.length > 0 ||
-              Object.values(store.commentsConfig.boxesByWeek).some((boxes) => boxes.length > 0);
+              Object.values(store.commentsConfig.boxesByWeek).some((boxes) => boxes.length > 0) ||
+              store.taskLists.length > 0 ||
+              store.taskLabels.length > 0 ||
+              store.tasks.length > 0;
 
           if (isRemoteEmpty(remote) && hasLocalData) {
             await performSync();
@@ -353,6 +383,9 @@ export function SyncProvider({ children }: { children: ReactNode }) {
                   interested_statuses: remote.interestedStatuses,
                   program: remote.program,
                   comments: remote.comments,
+                  task_lists: remote.taskLists,
+                  task_labels: remote.taskLabels,
+                  tasks: remote.tasks,
                 },
                 { source: "remote" },
               );

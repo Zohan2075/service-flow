@@ -142,6 +142,9 @@ export default function SettingsPage() {
   const timeEntries = useStore((s) => s.timeEntries);
   const goals = useStore((s) => s.goals);
   const interestedPeople = useStore((s) => s.interestedPeople);
+  const taskLists = useStore((s) => s.taskLists);
+  const taskLabels = useStore((s) => s.taskLabels);
+  const tasks = useStore((s) => s.tasks);
   const interestedStatuses = useStore((s) => s.interestedStatuses);
   const updateInterestedStatus = useStore((s) => s.updateInterestedStatus);
   const reorderInterestedStatuses = useStore((s) => s.reorderInterestedStatuses);
@@ -334,7 +337,7 @@ export default function SettingsPage() {
 
   // ── Export JSON ────────────────────────────────────────────────────────────
   const handleExport = () => {
-    const backup = serializeBackup({ profile, settings, serviceTypes, timeEntries, goals, interestedPeople });
+    const backup = serializeBackup({ profile, settings, serviceTypes, timeEntries, goals, interestedPeople, taskLists, taskLabels, tasks });
     const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");

@@ -23,6 +23,7 @@ import type {
 import { getDefaultPresidingConfig, getDefaultPresidingPrefs, getTimerRoles } from "@/types/presiding";
 import type { CommentsConfig } from "@/types/comments";
 import { getDefaultCommentsConfig } from "@/types/comments";
+import type { Task, TaskLabel, TaskList } from "@/types/tasks";
 
 // ─── Client Singleton ────────────────────────────────────────────────────────
 
@@ -763,6 +764,184 @@ export async function pullComments(userId: string): Promise<CommentsSyncState | 
   return { config };
 }
 
+// ─── Task Lists ──────────────────────────────────────────────────────────────
+
+export async function pushTaskLists(
+  items: TaskList[],
+  userId: string,
+): Promise<void> {
+  const client = getSupabase();
+  if (items.length === 0) {
+    const { error } = await client.from("task_lists").delete().eq("user_id", userId);
+    if (error) throw new Error(`pushTaskLists delete: ${error.message}`);
+    return;
+  }
+  const rows = items.map((list) => ({
+    id: list.id,
+    user_id: userId,
+    name: list.name,
+    color: list.color,
+    icon: list.icon,
+    sort_order: list.sort_order,
+    is_default: list.is_default,
+    created_at: list.created_at,
+    updated_at: list.updated_at,
+  }));
+  const { error: upsErr } = await client.from("task_lists").upsert(rows, { onConflict: "id" });
+  if (upsErr) throw new Error(`pushTaskLists upsert: ${upsErr.message}`);
+  const currentIds = items.map((list) => list.id);
+  const { data: existing } = await client.from("task_lists").select("id").eq("user_id", userId);
+  const staleIds = (existing ?? []).filter((row) => !currentIds.includes(row.id)).map((row) => row.id);
+  if (staleIds.length > 0) {
+    const { error: delErr } = await client.from("task_lists").delete().in("id", staleIds);
+    if (delErr) console.warn("[ServiceFlow] pushTaskLists stale cleanup failed:", delErr.message);
+  }
+}
+
+export async function pullTaskLists(userId: string): Promise<TaskList[]> {
+  const client = getSupabase();
+  const { data, error } = await client
+    .from("task_lists")
+    .select("*")
+    .eq("user_id", userId)
+    .order("sort_order");
+  if (error) throw new Error(`pullTaskLists: ${error.message}`);
+  return (data ?? []).map(
+    (row): TaskList => ({
+      id: row.id,
+      name: row.name ?? "",
+      color: row.color ?? "#2094f3",
+      icon: row.icon ?? "checklist",
+      sort_order: row.sort_order ?? 0,
+      is_default: row.is_default ?? false,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+    }),
+  );
+}
+
+// ─── Task Labels ─────────────────────────────────────────────────────────────
+
+export async function pushTaskLabels(
+  items: TaskLabel[],
+  userId: string,
+): Promise<void> {
+  const client = getSupabase();
+  if (items.length === 0) {
+    const { error } = await client.from("task_labels").delete().eq("user_id", userId);
+    if (error) throw new Error(`pushTaskLabels delete: ${error.message}`);
+    return;
+  }
+  const rows = items.map((label) => ({
+    id: label.id,
+    user_id: userId,
+    name: label.name,
+    color: label.color,
+    created_at: label.created_at,
+    updated_at: label.updated_at,
+  }));
+  const { error: upsErr } = await client.from("task_labels").upsert(rows, { onConflict: "id" });
+  if (upsErr) throw new Error(`pushTaskLabels upsert: ${upsErr.message}`);
+  const currentIds = items.map((label) => label.id);
+  const { data: existing } = await client.from("task_labels").select("id").eq("user_id", userId);
+  const staleIds = (existing ?? []).filter((row) => !currentIds.includes(row.id)).map((row) => row.id);
+  if (staleIds.length > 0) {
+    const { error: delErr } = await client.from("task_labels").delete().in("id", staleIds);
+    if (delErr) console.warn("[ServiceFlow] pushTaskLabels stale cleanup failed:", delErr.message);
+  }
+}
+
+export async function pullTaskLabels(userId: string): Promise<TaskLabel[]> {
+  const client = getSupabase();
+  const { data, error } = await client
+    .from("task_labels")
+    .select("*")
+    .eq("user_id", userId)
+    .order("created_at");
+  if (error) throw new Error(`pullTaskLabels: ${error.message}`);
+  return (data ?? []).map(
+    (row): TaskLabel => ({
+      id: row.id,
+      name: row.name ?? "",
+      color: row.color ?? "#64748b",
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+    }),
+  );
+}
+
+// ─── Tasks ───────────────────────────────────────────────────────────────────
+
+export async function pushTasks(
+  items: Task[],
+  userId: string,
+): Promise<void> {
+  const client = getSupabase();
+  if (items.length === 0) {
+    const { error } = await client.from("tasks").delete().eq("user_id", userId);
+    if (error) throw new Error(`pushTasks delete: ${error.message}`);
+    return;
+  }
+  const rows = items.map((task) => ({
+    id: task.id,
+    user_id: userId,
+    list_id: task.list_id,
+    parent_id: task.parent_id ?? null,
+    title: task.title,
+    notes: task.notes ?? null,
+    due_date: task.due_date ?? null,
+    due_time: task.due_time ? `${task.due_time}:00` : null,
+    completed: task.completed,
+    completed_at: task.completed_at ?? null,
+    starred: task.starred,
+    recurrence: task.recurrence,
+    recurrence_spawned: task.recurrence_spawned,
+    label_ids: task.label_ids,
+    sort_order: task.sort_order,
+    created_at: task.created_at,
+    updated_at: task.updated_at,
+  }));
+  const { error: upsErr } = await client.from("tasks").upsert(rows, { onConflict: "id" });
+  if (upsErr) throw new Error(`pushTasks upsert: ${upsErr.message}`);
+  const currentIds = items.map((task) => task.id);
+  const { data: existing } = await client.from("tasks").select("id").eq("user_id", userId);
+  const staleIds = (existing ?? []).filter((row) => !currentIds.includes(row.id)).map((row) => row.id);
+  if (staleIds.length > 0) {
+    const { error: delErr } = await client.from("tasks").delete().in("id", staleIds);
+    if (delErr) console.warn("[ServiceFlow] pushTasks stale cleanup failed:", delErr.message);
+  }
+}
+
+export async function pullTasks(userId: string): Promise<Task[]> {
+  const client = getSupabase();
+  const { data, error } = await client
+    .from("tasks")
+    .select("*")
+    .eq("user_id", userId)
+    .order("sort_order");
+  if (error) throw new Error(`pullTasks: ${error.message}`);
+  return (data ?? []).map(
+    (row): Task => ({
+      id: row.id,
+      list_id: row.list_id,
+      parent_id: row.parent_id ?? null,
+      title: row.title ?? "",
+      notes: row.notes ?? null,
+      due_date: row.due_date ?? null,
+      due_time: typeof row.due_time === "string" ? row.due_time.slice(0, 5) : null,
+      completed: row.completed ?? false,
+      completed_at: row.completed_at ?? null,
+      starred: row.starred ?? false,
+      recurrence: row.recurrence ?? "none",
+      recurrence_spawned: row.recurrence_spawned ?? false,
+      label_ids: Array.isArray(row.label_ids) ? row.label_ids : [],
+      sort_order: row.sort_order ?? 0,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+    }),
+  );
+}
+
 // ─── Bulk Push (full sync upload) ────────────────────────────────────────────
 
 export interface SyncState {
@@ -775,6 +954,9 @@ export interface SyncState {
   interestedStatuses: InterestedStatusConfig[];
   program: ProgramSyncState | null;
   comments: CommentsSyncState | null;
+  taskLists: TaskList[];
+  taskLabels: TaskLabel[];
+  tasks: Task[];
 }
 
 export async function pushAll(state: SyncState, userId: string): Promise<void> {
@@ -785,6 +967,13 @@ export async function pushAll(state: SyncState, userId: string): Promise<void> {
     await pushServiceTypes(state.serviceTypes, userId);
   } catch (err) {
     errors.push(`serviceTypes: ${err instanceof Error ? err.message : err}`);
+  }
+
+  // Phase 1b: task lists before tasks (FK references)
+  try {
+    await pushTaskLists(state.taskLists, userId);
+  } catch (err) {
+    errors.push(`taskLists: ${err instanceof Error ? err.message : err}`);
   }
 
   // Phase 2: push everything else — each independently so one table's
@@ -799,6 +988,8 @@ export async function pushAll(state: SyncState, userId: string): Promise<void> {
   tasks.push({ label: "goals", fn: () => pushGoals(state.goals, userId) });
   tasks.push({ label: "interestedPeople", fn: () => pushInterestedPeople(state.interestedPeople, userId) });
   tasks.push({ label: "interestedStatuses", fn: () => pushInterestedStatuses(state.interestedStatuses, userId) });
+  tasks.push({ label: "taskLabels", fn: () => pushTaskLabels(state.taskLabels, userId) });
+  tasks.push({ label: "tasks", fn: () => pushTasks(state.tasks, userId) });
   if (state.program) tasks.push({ label: "program", fn: () => pushProgram(state.program!, userId) });
   if (state.comments) tasks.push({ label: "comments", fn: () => pushComments(state.comments!, userId) });
 
@@ -831,6 +1022,9 @@ export async function pullAll(
     pullInterestedStatuses(userId),
 pullProgram(userId),
     pullComments(userId),
+    pullTaskLists(userId),
+    pullTaskLabels(userId),
+    pullTasks(userId),
   ]);
 
   // Program schema failures must not be treated as an empty remote program.
@@ -850,6 +1044,16 @@ pullProgram(userId),
       : new Error(String(commentsResult.reason));
   }
 
+  // Tasks schema failures must not be treated as an empty remote either.
+  for (const index of [9, 10, 11]) {
+    const result = results[index];
+    if (result.status === "rejected") {
+      throw result.reason instanceof Error
+        ? result.reason
+        : new Error(String(result.reason));
+    }
+  }
+
   const get = <T>(index: number, fallback: T): T => {
     const r = results[index];
     return r.status === "fulfilled" ? (r.value as T) : fallback;
@@ -864,9 +1068,12 @@ pullProgram(userId),
   const interestedStatuses = get<InterestedStatusConfig[]>(6, []);
 const program = get<ProgramSyncState | null>(7, null);
   const comments = get<CommentsSyncState | null>(8, null);
+  const taskLists = get<TaskList[]>(9, []);
+  const taskLabels = get<TaskLabel[]>(10, []);
+  const tasks = get<Task[]>(11, []);
 
   // Log per-table failures
-  const labels = ["profile", "settings", "serviceTypes", "timeEntries", "goals", "interestedPeople", "interestedStatuses", "program", "comments"];
+  const labels = ["profile", "settings", "serviceTypes", "timeEntries", "goals", "interestedPeople", "interestedStatuses", "program", "comments", "taskLists", "taskLabels", "tasks"];
   results.forEach((r, i) => {
     if (r.status === "rejected") {
       console.error(`[ServiceFlow] pullAll ${labels[i]}:`, r.reason instanceof Error ? r.reason.message : r.reason);
@@ -906,5 +1113,8 @@ const program = get<ProgramSyncState | null>(7, null);
 interestedStatuses: interestedStatuses.length > 0 ? interestedStatuses : [],
     program,
     comments,
+    taskLists,
+    taskLabels,
+    tasks,
   };
 }
