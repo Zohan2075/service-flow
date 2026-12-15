@@ -76,6 +76,9 @@ export default function TaskDetail({ taskId, onClose, onOpenTask, onDelete }: Ta
   }, [tasks, task]);
 
   const list = task ? taskLists.find((candidate) => candidate.id === task.list_id) : null;
+  const parentTask = task?.parent_id
+    ? tasks.find((candidate) => candidate.id === task.parent_id) ?? null
+    : null;
 
   const commitTitle = () => {
     if (!task) return;
@@ -182,6 +185,23 @@ export default function TaskDetail({ taskId, onClose, onOpenTask, onDelete }: Ta
             </header>
 
             <div className="flex-1 overflow-y-auto px-5 py-4">
+              {parentTask && (
+                <button
+                  type="button"
+                  onClick={() => onOpenTask(parentTask.id)}
+                  aria-label={`${t("tasks.openParent")}: ${parentTask.title}`}
+                  className="mb-3 flex w-full min-w-0 items-center gap-1.5 rounded-xl bg-slate-50 px-2.5 py-2 text-left text-[11px] font-semibold text-slate-400 transition-colors hover:bg-slate-100 dark:bg-slate-800/60 dark:hover:bg-slate-800"
+                >
+                  <span className="material-symbols-outlined shrink-0 text-sm leading-none">
+                    subdirectory_arrow_right
+                  </span>
+                  <span className="shrink-0">{t("tasks.subtaskOf")}</span>
+                  <span className="min-w-0 truncate font-bold text-slate-600 dark:text-slate-300">
+                    {parentTask.title || t("tasks.newTask")}
+                  </span>
+                </button>
+              )}
+
               <div className="flex items-start gap-3">
                 <button
                   type="button"

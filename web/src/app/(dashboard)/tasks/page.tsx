@@ -146,30 +146,41 @@ export default function TasksPage() {
     [taskLists],
   );
 
+  const tasksById = useMemo(
+    () => new Map(tasks.map((task) => [task.id, task])),
+    [tasks],
+  );
+
   const counts = useMemo(() => {
-    const open = topLevelTasks.filter((task) => !task.completed);
+    const allOpen = tasks.filter((task) => !task.completed);
+    const topOpen = topLevelTasks.filter((task) => !task.completed);
     const listCounts = new Map<string, number>();
     const labelCounts = new Map<string, number>();
-    open.forEach((task) => {
+    // List/label badges describe the list overview (top-level tasks only).
+    topOpen.forEach((task) => {
       listCounts.set(task.list_id, (listCounts.get(task.list_id) ?? 0) + 1);
       task.label_ids.forEach((labelId) => {
         labelCounts.set(labelId, (labelCounts.get(labelId) ?? 0) + 1);
       });
     });
     return {
-      all: open.length,
-      today: open.filter((task) => task.due_date !== null && task.due_date <= todayKey).length,
-      upcoming: open.filter((task) => task.due_date !== null && task.due_date > todayKey).length,
-      starred: open.filter((task) => task.starred).length,
-      completed: topLevelTasks.filter((task) => task.completed).length,
+      all: topOpen.length,
+      // Smart views surface scheduled/important subtasks too.
+      today: allOpen.filter((task) => task.due_date !== null && task.due_date <= todayKey).length,
+      upcoming: allOpen.filter((task) => task.due_date !== null && task.due_date > todayKey).length,
+      starred: allOpen.filter((task) => task.starred).length,
+      completed: tasks.filter((task) => task.completed).length,
       listCounts,
       labelCounts,
     };
-  }, [topLevelTasks, todayKey]);
+  }, [tasks, topLevelTasks, todayKey]);
 
   const scopedTasks = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return topLevelTasks.filter((task) => {
+    // "All tasks" and each list stay top-level; smart views include subtasks
+    // so scheduled subtasks are not invisible outside their parent.
+    const candidates = view === "all" ? topLevelTasks : tasks;
+    return candidates.filter((task) => {
       if (selectedListId && task.list_id !== selectedListId) return false;
       if (selectedLabelId && !task.label_ids.includes(selectedLabelId)) return false;
       if (query) {
@@ -189,7 +200,7 @@ export default function TasksPage() {
           return !task.completed;
       }
     });
-  }, [topLevelTasks, selectedListId, selectedLabelId, search, view, todayKey]);
+  }, [tasks, topLevelTasks, selectedListId, selectedLabelId, search, view, todayKey]);
 
   const groups = useMemo<TaskGroup[]>(() => {
     if (view === "completed") {
@@ -321,23 +332,28 @@ export default function TasksPage() {
     ? tasks.filter((task) => task.list_id === pendingListDelete).length
     : 0;
 
-  const renderTaskRow = (task: Task) => (
-    <TaskRow
-      key={task.id}
-      task={task}
-      list={listsById.get(task.list_id)}
-      labels={task.label_ids
-        .map((labelId) => labelsById.get(labelId))
-        .filter((label): label is TaskLabel => Boolean(label))}
-      subtasks={subtasksByParent.get(task.id) ?? []}
-      showList={!selectedListId}
-      draggable={canReorder}
-      onOpen={() => setDetailTaskId(task.id)}
-      onDelete={() => handleDeleteTask(task)}
-      onDragStart={() => setDragTaskId(task.id)}
-      onDrop={() => handleDrop(task.id)}
-    />
-  );
+  const renderTaskRow = (task: Task) => {
+    const parentTask = task.parent_id ? tasksById.get(task.parent_id) : undefined;
+    return (
+      <TaskRow
+        key={task.id}
+        task={task}
+        list={listsById.get(task.list_id)}
+        labels={task.label_ids
+          .map((labelId) => labelsById.get(labelId))
+          .filter((label): label is TaskLabel => Boolean(label))}
+        subtasks={subtasksByParent.get(task.id) ?? []}
+        parentTask={parentTask}
+        showList={!selectedListId}
+        draggable={canReorder}
+        onOpen={() => setDetailTaskId(task.id)}
+        onOpenParent={parentTask ? () => setDetailTaskId(parentTask.id) : undefined}
+        onDelete={() => handleDeleteTask(task)}
+        onDragStart={() => setDragTaskId(task.id)}
+        onDrop={() => handleDrop(task.id)}
+      />
+    );
+  };
 
   return (
     <div className="flex h-full min-h-0 overflow-hidden">

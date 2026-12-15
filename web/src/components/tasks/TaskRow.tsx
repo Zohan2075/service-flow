@@ -67,9 +67,11 @@ interface TaskRowProps {
   list?: TaskList;
   labels: TaskLabel[];
   subtasks: Task[];
+  parentTask?: Task;
   showList?: boolean;
   draggable?: boolean;
   onOpen: () => void;
+  onOpenParent?: () => void;
   onDelete: () => void;
   onDragStart?: (event: React.DragEvent<HTMLElement>) => void;
   onDrop?: (event: React.DragEvent<HTMLElement>) => void;
@@ -80,9 +82,11 @@ export default function TaskRow({
   list,
   labels,
   subtasks,
+  parentTask,
   showList = false,
   draggable = false,
   onOpen,
+  onOpenParent,
   onDelete,
   onDragStart,
   onDrop,
@@ -94,6 +98,7 @@ export default function TaskRow({
   const due = formatTaskDue(task.due_date, todayKey, t, language);
   const status = taskDueStatus(task.due_date, todayKey);
   const doneSubtasks = subtasks.filter((subtask) => subtask.completed).length;
+  const isSubtask = Boolean(parentTask);
 
   return (
     <div
@@ -107,7 +112,11 @@ export default function TaskRow({
       }}
       role="button"
       tabIndex={0}
-      aria-label={task.title}
+      aria-label={
+        parentTask
+          ? `${task.title} — ${t("tasks.subtaskOf")} ${parentTask.title}`
+          : task.title
+      }
       onDragOver={(event) => {
         if (draggable) event.preventDefault();
       }}
@@ -115,6 +124,7 @@ export default function TaskRow({
       className={cn(
         "group flex min-h-14 cursor-pointer items-start gap-3 rounded-2xl border border-transparent px-2 py-2.5 transition-colors hover:border-slate-200 hover:bg-surface dark:hover:border-slate-700 dark:hover:bg-slate-800/70 sm:px-3",
         task.completed && "opacity-70",
+        isSubtask && "ml-1 border-l-2 border-slate-200/80 pl-2 sm:ml-3 dark:border-slate-700/70",
       )}
     >
       {draggable && (
@@ -144,16 +154,41 @@ export default function TaskRow({
           toggleTaskCompleted(task.id);
         }}
         className={cn(
-          "mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition-colors",
+          "flex shrink-0 items-center justify-center rounded-full border-2 transition-colors",
+          isSubtask ? "mt-4 h-5 w-5" : "mt-0.5 h-6 w-6",
           task.completed
             ? "border-primary bg-primary text-white"
             : "border-slate-300 text-transparent hover:border-primary dark:border-slate-600",
         )}
       >
-        <span className="material-symbols-outlined text-base leading-none">check</span>
+        <span className={cn("material-symbols-outlined leading-none", isSubtask ? "text-sm" : "text-base")}>
+          check
+        </span>
       </button>
 
       <div className="min-w-0 flex-1">
+        {parentTask && (
+          <div className="mb-0.5 flex min-w-0 items-center gap-1 text-[11px] font-semibold text-slate-400">
+            <span className="material-symbols-outlined shrink-0 text-sm leading-none text-slate-300 dark:text-slate-500">
+              subdirectory_arrow_right
+            </span>
+            <span className="shrink-0">{t("tasks.subtaskOf")}</span>
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                onOpenParent?.();
+              }}
+              disabled={!onOpenParent}
+              aria-label={`${t("tasks.openParent")}: ${parentTask.title}`}
+              title={parentTask.title}
+              className="min-w-0 truncate rounded text-left font-bold text-slate-500 underline-offset-2 transition-colors hover:text-primary hover:underline focus-visible:text-primary dark:text-slate-400"
+            >
+              {parentTask.title || t("tasks.newTask")}
+            </button>
+          </div>
+        )}
+
         <div className="flex items-start gap-2">
           <p
             className={cn(
