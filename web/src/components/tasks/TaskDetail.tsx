@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { cn } from "@/lib/utils";
@@ -38,6 +38,7 @@ export default function TaskDetail({ taskId, onClose, onOpenTask, onDelete }: Ta
   const [title, setTitle] = useState(task?.title ?? "");
   const [notes, setNotes] = useState(task?.notes ?? "");
   const [subtaskTitle, setSubtaskTitle] = useState("");
+  const scrollRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setTitle(task?.title ?? "");
@@ -48,25 +49,32 @@ export default function TaskDetail({ taskId, onClose, onOpenTask, onDelete }: Ta
   }, [task?.id]);
 
   useEffect(() => {
+    scrollRef.current?.scrollTo({ top: 0 });
+  }, [task?.id]);
+
+  const commitDrafts = useCallback(() => {
+    if (!task) return;
+    const nextTitle = title.trim();
+    if (nextTitle && nextTitle !== task.title) {
+      updateTask(task.id, { title: nextTitle });
+    }
+    const nextNotes = notes.trim() === "" ? null : notes;
+    if (nextNotes !== task.notes) {
+      updateTask(task.id, { notes: nextNotes });
+    }
+  }, [task, title, notes, updateTask]);
+
+  useEffect(() => {
     if (!taskId) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       // Commit drafts before unmounting so an Escape close doesn't lose edits.
-      if (task) {
-        const nextTitle = title.trim();
-        if (nextTitle && nextTitle !== task.title) {
-          updateTask(task.id, { title: nextTitle });
-        }
-        const nextNotes = notes.trim() === "" ? null : notes;
-        if (nextNotes !== task.notes) {
-          updateTask(task.id, { notes: nextNotes });
-        }
-      }
+      commitDrafts();
       onClose();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [taskId, task, title, notes, updateTask, onClose]);
+  }, [taskId, commitDrafts, onClose]);
 
   const subtasks = useMemo(() => {
     if (!task) return [];
@@ -102,6 +110,13 @@ export default function TaskDetail({ taskId, onClose, onOpenTask, onDelete }: Ta
     if (!next) return;
     addSubtask(task.id, next);
     setSubtaskTitle("");
+  };
+
+  const handleBackToParent = () => {
+    if (!parentTask) return;
+    // Save any in-flight title/notes edits before navigating one level up.
+    commitDrafts();
+    onOpenTask(parentTask.id);
   };
 
   const handleDelete = () => {
@@ -140,6 +155,17 @@ export default function TaskDetail({ taskId, onClose, onOpenTask, onDelete }: Ta
           >
             <header className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4 dark:border-slate-800">
               <div className="flex min-w-0 items-center gap-2">
+                {parentTask && (
+                  <button
+                    type="button"
+                    onClick={handleBackToParent}
+                    aria-label={t("tasks.backToParent")}
+                    title={`${t("tasks.backToParent")}: ${parentTask.title}`}
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-600 transition-colors hover:border-primary/40 hover:bg-primary/10 hover:text-primary dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200"
+                  >
+                    <span className="material-symbols-outlined text-xl leading-none">arrow_back</span>
+                  </button>
+                )}
                 <span
                   className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
                   style={{ backgroundColor: `${list?.color ?? "#2094f3"}22`, color: list?.color ?? "#2094f3" }}
@@ -184,11 +210,11 @@ export default function TaskDetail({ taskId, onClose, onOpenTask, onDelete }: Ta
               </div>
             </header>
 
-            <div className="flex-1 overflow-y-auto px-5 py-4">
+            <div ref={scrollRef} className="flex-1 overflow-y-auto px-5 py-4">
               {parentTask && (
                 <button
                   type="button"
-                  onClick={() => onOpenTask(parentTask.id)}
+                  onClick={handleBackToParent}
                   aria-label={`${t("tasks.openParent")}: ${parentTask.title}`}
                   className="mb-3 flex w-full min-w-0 items-center gap-1.5 rounded-xl bg-slate-50 px-2.5 py-2 text-left text-[11px] font-semibold text-slate-400 transition-colors hover:bg-slate-100 dark:bg-slate-800/60 dark:hover:bg-slate-800"
                 >
