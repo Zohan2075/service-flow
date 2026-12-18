@@ -5,6 +5,7 @@ import { useT, shortDate } from "@/lib/i18n";
 import type { Language } from "@/types/data";
 import { useStore } from "@/lib/store";
 import type { Task, TaskLabel, TaskList } from "@/types/tasks";
+import TaskCheckbox, { useTaskCompletion } from "@/components/tasks/TaskCheckbox";
 
 export type TaskDueStatus = "overdue" | "today" | "tomorrow" | "future" | "none";
 
@@ -92,8 +93,9 @@ export default function TaskRow({
   onDrop,
 }: TaskRowProps) {
   const { t, language } = useT();
-  const toggleTaskCompleted = useStore((s) => s.toggleTaskCompleted);
   const updateTask = useStore((s) => s.updateTask);
+  const { completing, checked, toggle } = useTaskCompletion(task);
+  const completedVisual = task.completed || completing;
   const todayKey = localDateKey();
   const due = formatTaskDue(task.due_date, todayKey, t, language);
   const status = taskDueStatus(task.due_date, todayKey);
@@ -124,6 +126,7 @@ export default function TaskRow({
       className={cn(
         "group flex min-h-14 cursor-pointer items-start gap-3 rounded-2xl border border-transparent px-2 py-2.5 transition-colors hover:border-slate-200 hover:bg-surface dark:hover:border-slate-700 dark:hover:bg-slate-800/70 sm:px-3",
         task.completed && "opacity-70",
+        completing && "task-row-completing pointer-events-none",
         isSubtask && "ml-1 border-l-2 border-slate-200/80 pl-2 sm:ml-3 dark:border-slate-700/70",
       )}
     >
@@ -144,27 +147,14 @@ export default function TaskRow({
         </span>
       )}
 
-      <button
-        type="button"
-        role="checkbox"
-        aria-checked={task.completed}
-        aria-label={task.completed ? t("tasks.incompleteTask") : t("tasks.completeTask")}
-        onClick={(event) => {
-          event.stopPropagation();
-          toggleTaskCompleted(task.id);
-        }}
-        className={cn(
-          "flex shrink-0 items-center justify-center rounded-full border-2 transition-colors",
-          isSubtask ? "mt-4 h-5 w-5" : "mt-0.5 h-6 w-6",
-          task.completed
-            ? "border-primary bg-primary text-white"
-            : "border-slate-300 text-transparent hover:border-primary dark:border-slate-600",
-        )}
-      >
-        <span className={cn("material-symbols-outlined leading-none", isSubtask ? "text-sm" : "text-base")}>
-          check
-        </span>
-      </button>
+      <TaskCheckbox
+        checked={checked}
+        celebrating={completing}
+        size={isSubtask ? "sm" : "md"}
+        ariaLabel={checked ? t("tasks.incompleteTask") : t("tasks.completeTask")}
+        onClick={toggle}
+        className={isSubtask ? "mt-4" : "mt-0.5"}
+      />
 
       <div className="min-w-0 flex-1">
         {parentTask && (
@@ -193,7 +183,7 @@ export default function TaskRow({
           <p
             className={cn(
               "min-w-0 flex-1 break-words text-sm font-semibold leading-snug text-slate-700 dark:text-slate-200",
-              task.completed && "line-through",
+              completedVisual && "line-through",
             )}
           >
             {task.title || t("tasks.newTask")}

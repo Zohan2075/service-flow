@@ -41,6 +41,40 @@ body {
   100% { background-position: -200% center; }
 }
 
+/* Task completion: brief accent pulse + fade/slide out before the store removes it. */
+@keyframes task-complete-out {
+  0% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    background-color: rgb(var(--sf-primary) / 0);
+    border-color: transparent;
+  }
+  18% {
+    background-color: rgb(var(--sf-primary) / 0.12);
+    border-color: rgb(var(--sf-primary) / 0.25);
+  }
+  55% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    background-color: rgb(var(--sf-primary) / 0.07);
+    border-color: rgb(var(--sf-primary) / 0.12);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+    background-color: rgb(var(--sf-primary) / 0);
+    border-color: transparent;
+  }
+}
+.task-row-completing {
+  animation: task-complete-out 480ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .task-row-completing {
+    animation: none;
+  }
+}
+
 /* Native color input reset for custom color picker */
 .color-picker-input {
   -webkit-appearance: none;

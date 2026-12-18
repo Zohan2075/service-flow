@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { useT, dateTimeString } from "@/lib/i18n";
 import { useStore } from "@/lib/store";
 import type { Task, TaskRecurrence } from "@/types/tasks";
+import TaskCheckbox, { useTaskCompletion } from "@/components/tasks/TaskCheckbox";
 import { EASE_OUT, SPRING_SOFT } from "@/components/ui/motion";
 
 interface TaskDetailProps {
@@ -30,10 +31,11 @@ export default function TaskDetail({ taskId, onClose, onOpenTask, onDelete }: Ta
   const taskLabels = useStore((s) => s.taskLabels);
   const updateTask = useStore((s) => s.updateTask);
   const moveTaskToList = useStore((s) => s.moveTaskToList);
-  const toggleTaskCompleted = useStore((s) => s.toggleTaskCompleted);
   const addSubtask = useStore((s) => s.addSubtask);
 
   const task = taskId ? tasks.find((candidate) => candidate.id === taskId) ?? null : null;
+  const { completing, checked, toggle } = useTaskCompletion(task);
+  const completedVisual = Boolean(task?.completed) || completing;
 
   const [title, setTitle] = useState(task?.title ?? "");
   const [notes, setNotes] = useState(task?.notes ?? "");
@@ -229,21 +231,14 @@ export default function TaskDetail({ taskId, onClose, onOpenTask, onDelete }: Ta
               )}
 
               <div className="flex items-start gap-3">
-                <button
-                  type="button"
-                  onClick={() => toggleTaskCompleted(task.id)}
-                  role="checkbox"
-                  aria-checked={task.completed}
-                  aria-label={task.completed ? t("tasks.incompleteTask") : t("tasks.completeTask")}
-                  className={cn(
-                    "mt-1.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition-colors",
-                    task.completed
-                      ? "border-primary bg-primary text-white"
-                      : "border-slate-300 text-transparent hover:border-primary dark:border-slate-600",
-                  )}
-                >
-                  <span className="material-symbols-outlined text-base leading-none">check</span>
-                </button>
+                <TaskCheckbox
+                  checked={checked}
+                  celebrating={completing}
+                  size="md"
+                  ariaLabel={checked ? t("tasks.incompleteTask") : t("tasks.completeTask")}
+                  onClick={toggle}
+                  className="mt-1.5"
+                />
                 <textarea
                   value={title}
                   onChange={(event) => setTitle(event.target.value)}
@@ -259,7 +254,7 @@ export default function TaskDetail({ taskId, onClose, onOpenTask, onDelete }: Ta
                   placeholder={t("tasks.titlePlaceholder")}
                   className={cn(
                     "min-h-11 w-full resize-none bg-transparent text-lg font-bold leading-snug text-slate-800 outline-none placeholder:text-slate-400 dark:text-slate-100",
-                    task.completed && "line-through opacity-60",
+                    completedVisual && "line-through opacity-60",
                   )}
                 />
               </div>
@@ -500,7 +495,8 @@ function SubtaskRow({
   onOpenTask: (taskId: string) => void;
 }) {
   const { t } = useT();
-  const toggleTaskCompleted = useStore((s) => s.toggleTaskCompleted);
+  const { completing, checked, toggle } = useTaskCompletion(subtask);
+  const completedVisual = subtask.completed || completing;
   const updateTask = useStore((s) => s.updateTask);
   const deleteTask = useStore((s) => s.deleteTask);
   const [title, setTitle] = useState(subtask.title);
@@ -519,22 +515,19 @@ function SubtaskRow({
   };
 
   return (
-    <li className="group flex items-center gap-2 rounded-xl px-1 py-0.5 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60">
-      <button
-        type="button"
-        role="checkbox"
-        aria-checked={subtask.completed}
-        aria-label={subtask.completed ? t("tasks.incompleteTask") : t("tasks.completeTask")}
-        onClick={() => toggleTaskCompleted(subtask.id)}
-        className={cn(
-          "flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors",
-          subtask.completed
-            ? "border-primary bg-primary text-white"
-            : "border-slate-300 text-transparent hover:border-primary dark:border-slate-600",
-        )}
-      >
-        <span className="material-symbols-outlined text-xs leading-none">check</span>
-      </button>
+    <li
+      className={cn(
+        "group flex items-center gap-2 rounded-xl px-1 py-0.5 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60",
+        completing && "bg-primary/5 dark:bg-primary/10",
+      )}
+    >
+      <TaskCheckbox
+        checked={checked}
+        celebrating={completing}
+        size="sm"
+        ariaLabel={checked ? t("tasks.incompleteTask") : t("tasks.completeTask")}
+        onClick={toggle}
+      />
       <input
         value={title}
         onChange={(event) => setTitle(event.target.value)}
@@ -548,7 +541,7 @@ function SubtaskRow({
         aria-label={t("tasks.subtaskPlaceholder")}
         className={cn(
           "min-h-9 min-w-0 flex-1 truncate rounded-lg border border-transparent bg-transparent px-1.5 text-sm text-slate-700 outline-none transition-colors focus:border-primary/40 dark:text-slate-200",
-          subtask.completed && "line-through opacity-60",
+          completedVisual && "line-through opacity-60",
         )}
       />
       <button
