@@ -9,6 +9,7 @@ import { formatDuration, capProgressColor } from "@/lib/utils";
 import { monthShortYear, useT } from "@/lib/i18n";
 import { motion } from "motion/react";
 import { fadeUp, SPRING_SOFT, StaggerGroup } from "@/components/ui/motion";
+import SyncStatusInline from "@/components/SyncStatusInline";
 
 type ServiceTotals = {
   id: string;
@@ -561,6 +562,7 @@ export default function ReportsPage() {
             {t("calendar.today")}
           </motion.button>
         </div>
+        <SyncStatusInline className="shrink-0" />
       </header>
 
       <div className="flex-1 overflow-y-auto p-4 md:p-6 pb-20 md:pb-6 space-y-6 bg-canvas">

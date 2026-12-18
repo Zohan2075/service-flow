@@ -15,7 +15,8 @@ import TaskDetail from "@/components/tasks/TaskDetail";
 import TaskEditorDialog from "@/components/tasks/TaskEditorDialog";
 import TaskManageDialog from "@/components/tasks/TaskManageDialog";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
-import { SPRING_SOFT } from "@/components/ui/motion";
+import SyncStatusInline from "@/components/SyncStatusInline";
+import { SPRING_SNAPPY, SPRING_SOFT } from "@/components/ui/motion";
 
 type TaskView = "all" | "today" | "upcoming" | "starred" | "completed";
 
@@ -73,9 +74,12 @@ export default function TasksPage() {
   const [pendingListDelete, setPendingListDelete] = useState<string | null>(null);
   const [pendingLabelDelete, setPendingLabelDelete] = useState<string | null>(null);
   const [quickTitle, setQuickTitle] = useState("");
+  const [quickAddFocused, setQuickAddFocused] = useState(false);
+  const [recentTaskIds, setRecentTaskIds] = useState<Set<string>>(() => new Set());
   const [undoTasks, setUndoTasks] = useState<Task[] | null>(null);
   const [dragTaskId, setDragTaskId] = useState<string | null>(null);
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const recentTaskTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
   const todayKey = localDateKey();
   const tomorrowKey = addDaysToKey(todayKey, 1);
@@ -94,9 +98,32 @@ export default function TasksPage() {
   }, [taskLabels, selectedLabelId]);
 
   useEffect(() => {
+    const recentTimers = recentTaskTimersRef.current;
     return () => {
       if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+      recentTimers.forEach((timer) => clearTimeout(timer));
+      recentTimers.clear();
     };
+  }, []);
+
+  const markTaskAdded = useCallback((id: string) => {
+    setRecentTaskIds((prev) => {
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
+    const existing = recentTaskTimersRef.current.get(id);
+    if (existing) clearTimeout(existing);
+    const timer = setTimeout(() => {
+      recentTaskTimersRef.current.delete(id);
+      setRecentTaskIds((prev) => {
+        if (!prev.has(id)) return prev;
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+    }, 1800);
+    recentTaskTimersRef.current.set(id, timer);
   }, []);
 
   const showUndo = useCallback((removed: Task[]) => {
@@ -300,7 +327,7 @@ export default function TasksPage() {
       listId = taskLists.find((list) => list.is_default)?.id ?? taskLists[0]?.id ?? null;
     }
     if (!listId) listId = ensureTaskDefaults();
-    addTask({
+    const addedId = addTask({
       list_id: listId,
       title,
       due_date: view === "today" ? todayKey : view === "upcoming" ? tomorrowKey : null,
@@ -308,6 +335,7 @@ export default function TasksPage() {
       label_ids: selectedLabelId ? [selectedLabelId] : [],
     });
     setQuickTitle("");
+    markTaskAdded(addedId);
   };
 
   const selectList = (listId: string) => {
@@ -334,26 +362,46 @@ export default function TasksPage() {
 
   const renderTaskRow = (task: Task) => {
     const parentTask = task.parent_id ? tasksById.get(task.parent_id) : undefined;
+    const justAdded = recentTaskIds.has(task.id);
     return (
-      <TaskRow
+      <motion.div
         key={task.id}
-        task={task}
-        list={listsById.get(task.list_id)}
-        labels={task.label_ids
-          .map((labelId) => labelsById.get(labelId))
-          .filter((label): label is TaskLabel => Boolean(label))}
-        subtasks={subtasksByParent.get(task.id) ?? []}
-        parentTask={parentTask}
-        showList={!selectedListId}
-        draggable={canReorder}
-        onOpen={() => setDetailTaskId(task.id)}
-        onOpenParent={parentTask ? () => setDetailTaskId(parentTask.id) : undefined}
-        onDelete={() => handleDeleteTask(task)}
-        onDragStart={() => setDragTaskId(task.id)}
-        onDrop={() => handleDrop(task.id)}
-      />
+        initial={justAdded ? { opacity: 0, y: -10, scale: 0.985 } : false}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={SPRING_SOFT}
+        className="relative"
+      >
+        <TaskRow
+          task={task}
+          list={listsById.get(task.list_id)}
+          labels={task.label_ids
+            .map((labelId) => labelsById.get(labelId))
+            .filter((label): label is TaskLabel => Boolean(label))}
+          subtasks={subtasksByParent.get(task.id) ?? []}
+          parentTask={parentTask}
+          showList={!selectedListId}
+          draggable={canReorder}
+          onOpen={() => setDetailTaskId(task.id)}
+          onOpenParent={parentTask ? () => setDetailTaskId(parentTask.id) : undefined}
+          onDelete={() => handleDeleteTask(task)}
+          onDragStart={() => setDragTaskId(task.id)}
+          onDrop={() => handleDrop(task.id)}
+        />
+        {justAdded && (
+          <motion.span
+            aria-hidden="true"
+            data-task-added-highlight="true"
+            className="pointer-events-none absolute inset-0 z-10 rounded-2xl bg-primary/15 dark:bg-primary/25"
+            initial={{ opacity: 0.95 }}
+            animate={{ opacity: 0 }}
+            transition={{ duration: 1.25, ease: "easeOut", delay: 0.1 }}
+          />
+        )}
+      </motion.div>
     );
   };
+
+  const quickCanAdd = quickTitle.trim() !== "";
 
   return (
     <div className="flex h-full min-h-0 overflow-hidden">
@@ -554,9 +602,12 @@ export default function TasksPage() {
                   </button>
                 )}
               </div>
-              <p className="mt-0.5 text-xs font-medium text-slate-400">
-                {countLabel}
-                {activeList && ` · ${t("tasks.list")}`}
+              <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-medium text-slate-400">
+                <span>
+                  {countLabel}
+                  {activeList && ` · ${t("tasks.list")}`}
+                </span>
+                <SyncStatusInline />
               </p>
             </div>
 
@@ -668,29 +719,50 @@ export default function TasksPage() {
 
         <div className="flex-1 overflow-y-auto px-4 pb-28 pt-4 sm:px-6 lg:px-8 lg:pb-10">
           {view !== "completed" && (
-            <div className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-surface px-3 py-1.5 shadow-card dark:border-slate-700">
-              <span className="material-symbols-outlined text-xl text-primary">add_circle</span>
+            <div
+              onFocus={() => setQuickAddFocused(true)}
+              onBlur={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                  setQuickAddFocused(false);
+                }
+              }}
+              className="group relative flex items-center gap-2 rounded-2xl border border-slate-200 bg-surface px-3 py-1.5 shadow-card transition-[border-color,box-shadow] duration-200 ease-out hover:border-slate-300 focus-within:border-primary/60 focus-within:shadow-card-hover focus-within:ring-4 focus-within:ring-primary/10 dark:border-slate-700 dark:hover:border-slate-600 dark:focus-within:border-primary/70 dark:focus-within:ring-primary/20"
+            >
+              <motion.span
+                aria-hidden="true"
+                animate={{ scale: quickAddFocused ? 1.12 : 1 }}
+                transition={SPRING_SNAPPY}
+                style={{ fontVariationSettings: quickAddFocused ? "'FILL' 1" : "'FILL' 0" }}
+                className="material-symbols-outlined text-xl leading-none text-primary"
+              >
+                add_circle
+              </motion.span>
               <input
                 value={quickTitle}
                 onChange={(event) => setQuickTitle(event.target.value)}
                 onKeyDown={(event) => {
-                  if (event.key === "Enter") {
+                  if (event.key === "Enter" && !event.nativeEvent.isComposing) {
                     event.preventDefault();
                     handleQuickAdd();
                   }
                 }}
+                enterKeyHint="done"
                 placeholder={t("tasks.quickAddPlaceholder")}
                 aria-label={t("tasks.addTask")}
-                className="min-h-10 min-w-0 flex-1 bg-transparent text-sm font-medium text-slate-700 outline-none placeholder:text-slate-400 dark:text-slate-200"
+                className="min-h-10 min-w-0 flex-1 bg-transparent text-sm font-medium text-slate-700 outline-none focus-visible:outline-none placeholder:text-slate-400 dark:text-slate-200"
               />
-              <button
+              <motion.button
                 type="button"
                 onClick={handleQuickAdd}
-                disabled={!quickTitle.trim()}
-                className="min-h-9 shrink-0 rounded-xl bg-primary px-3 text-xs font-bold text-white transition-opacity disabled:opacity-40"
+                disabled={!quickCanAdd}
+                animate={{ scale: quickCanAdd ? 1 : 0.94, opacity: quickCanAdd ? 1 : 0.45 }}
+                whileHover={quickCanAdd ? { scale: 1.03 } : undefined}
+                whileTap={quickCanAdd ? { scale: 0.95 } : undefined}
+                transition={SPRING_SNAPPY}
+                className="min-h-9 shrink-0 rounded-xl bg-primary px-3 text-xs font-bold text-white shadow-sm transition-colors hover:bg-primary/90"
               >
                 {t("tasks.addTask")}
-              </button>
+              </motion.button>
             </div>
           )}
 

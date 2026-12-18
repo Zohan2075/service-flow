@@ -14,6 +14,7 @@ import { motion } from "motion/react";
 import SegmentedControl from "@/components/ui/SegmentedControl";
 import CopyFeedbackIcon from "@/components/ui/CopyFeedbackIcon";
 import OptionChip from "@/components/ui/OptionChip";
+import SyncStatusInline from "@/components/SyncStatusInline";
 import { StaggerGroup, fadeUp, SPRING_SOFT, EASE_OUT } from "@/components/ui/motion";
 
 const InterestedPersonModal = dynamic(
@@ -157,13 +158,16 @@ function InterestedDashboard() {
       <header className="px-4 md:px-6 py-3 md:py-4 bg-surface/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-lg md:text-xl font-bold">{settings.interestedSettingsLabel || t("interested.title")}</h2>
-          <button
-            onClick={handleOpenAddModal}
-            className="hidden md:inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-white shadow-sm transition-all hover:scale-[1.02] hover:opacity-95 active:scale-[0.99]"
-          >
-            <span className="material-symbols-outlined text-xl">add</span>
-            <span className="whitespace-nowrap">{t("interested.addNew")}</span>
-          </button>
+          <div className="flex items-center gap-3">
+            <SyncStatusInline />
+            <button
+              onClick={handleOpenAddModal}
+              className="hidden md:inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-white shadow-sm transition-all hover:scale-[1.02] hover:opacity-95 active:scale-[0.99]"
+            >
+              <span className="material-symbols-outlined text-xl">add</span>
+              <span className="whitespace-nowrap">{t("interested.addNew")}</span>
+            </button>
+          </div>
         </div>
 
         {/* Segmented tabs: Active / Finished */}

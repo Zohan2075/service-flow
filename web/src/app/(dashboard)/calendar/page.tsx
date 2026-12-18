@@ -34,6 +34,7 @@ import { cn, capProgressColor } from "@/lib/utils";
 import { useT, monthYear, shortDate, weekdayLabels as getWeekdayLabels } from "@/lib/i18n";
 import { useSync } from "@/lib/sync";
 import AddEntryModal from "@/components/entries/AddEntryModal";
+import SyncStatusInline from "@/components/SyncStatusInline";
 import toast from "react-hot-toast";
 import { motion } from "motion/react";
 import SegmentedControl from "@/components/ui/SegmentedControl";
@@ -1303,6 +1304,7 @@ export default function CalendarPage() {
                 )}
               </div>
             )}
+            <SyncStatusInline className="self-start sm:ml-auto sm:self-center" />
           </div>
 
           {/* Monthly cap progress bar */}

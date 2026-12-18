@@ -121,6 +121,9 @@ const translations = {
     // Sync guard
     "sync.saving": "Saving changes...",
     "sync.syncing": "Syncing with the cloud...",
+    "sync.inlineSaving": "Saving…",
+    "sync.inlineSyncing": "Syncing…",
+    "sync.saved": "Saved",
 
     // Login
     "login.welcome": "Welcome back",
@@ -697,6 +700,9 @@ const translations = {
     // Sync guard
     "sync.saving": "Guardando...",
     "sync.syncing": "Sincronizando con la nube...",
+    "sync.inlineSaving": "Guardando…",
+    "sync.inlineSyncing": "Sincronizando…",
+    "sync.saved": "Guardado",
 
     // Login
     "login.welcome": "Bienvenido de nuevo",

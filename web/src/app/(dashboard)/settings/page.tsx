@@ -29,6 +29,7 @@ import { useInterestedNotifications } from "@/components/InterestedNotifications
 import { SPRING_SOFT, SPRING_SNAPPY, StaggerGroup, StaggerItem } from "@/components/ui/motion";
 import SegmentedControl from "@/components/ui/SegmentedControl";
 import Switch from "@/components/ui/Switch";
+import SyncStatusInline from "@/components/SyncStatusInline";
 import { dateTimeString, monthShortYear, useT } from "@/lib/i18n";
 import type { GoalDefinition, ServiceType, InterestedStatusConfig, NotificationSound } from "@/types/data";
 import toast from "react-hot-toast";
@@ -497,20 +498,23 @@ export default function SettingsPage() {
   return (
     <>
       <header className="px-4 md:px-6 py-3 md:py-4 bg-surface/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
-        {activeCategory !== null ? (
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setActiveCategory(null)}
-              className="flex items-center gap-1.5 min-h-11 min-w-11 -ml-2 rounded-xl px-2 text-slate-600 transition-colors hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-            >
-              <span className="material-symbols-outlined text-2xl">arrow_back</span>
-            </button>
-            <h2 className="text-lg md:text-xl font-bold">{settingsCategories.find((c) => c.id === activeCategory)?.label}</h2>
-          </div>
-        ) : (
-          <h2 className="text-lg md:text-xl font-bold">{t("settings.title")}</h2>
-        )}
+        <div className="flex items-center justify-between gap-3">
+          {activeCategory !== null ? (
+            <div className="flex min-w-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setActiveCategory(null)}
+                className="flex items-center gap-1.5 min-h-11 min-w-11 -ml-2 rounded-xl px-2 text-slate-600 transition-colors hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                <span className="material-symbols-outlined text-2xl">arrow_back</span>
+              </button>
+              <h2 className="truncate text-lg md:text-xl font-bold">{settingsCategories.find((c) => c.id === activeCategory)?.label}</h2>
+            </div>
+          ) : (
+            <h2 className="text-lg md:text-xl font-bold">{t("settings.title")}</h2>
+          )}
+          <SyncStatusInline className="shrink-0" />
+        </div>
       </header>
 
       <div className="flex-1 overflow-y-auto p-3 md:p-6 pb-24 md:pb-6 space-y-4 md:space-y-6 bg-canvas">

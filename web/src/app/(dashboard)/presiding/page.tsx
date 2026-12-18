@@ -8,6 +8,7 @@ import ProgramView, { ActiveTimerBar, useProgramTimers } from "@/components/pres
 import CommentsView from "@/components/comments/CommentsView";
 import TimeView from "@/components/presiding/TimeView";
 import SegmentedControl from "@/components/ui/SegmentedControl";
+import SyncStatusInline from "@/components/SyncStatusInline";
 
 type PresidingTab = "program" | "comments" | "time";
 
@@ -121,7 +122,8 @@ function PresidingDashboard() {
   return (
     <div className="flex flex-col h-full min-h-0">
       {/* Tab bar */}
-      <div className="shrink-0 px-4 pt-4 pb-2">
+      <div className="relative shrink-0 px-4 pt-5 pb-2">
+        {tab === "time" && <SyncStatusInline className="absolute right-5 top-1.5 z-10" />}
         <SegmentedControl
           fullWidth
           dividers

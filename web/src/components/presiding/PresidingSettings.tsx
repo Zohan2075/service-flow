@@ -3,6 +3,7 @@
 import { useStore } from "@/lib/store";
 import type { PresidingPrefs } from "@/types/presiding";
 import { getDefaultPresidingConfig, getDefaultPresidingPrefs } from "@/types/presiding";
+import SyncStatusInline from "@/components/SyncStatusInline";
 
 interface Props {
   lang: "en" | "es";
@@ -29,7 +30,10 @@ export default function PresidingSettings({ lang }: Props) {
 
   return (
     <div className="flex flex-col gap-0 max-w-lg mx-auto">
-      <h2 className="text-lg font-bold px-1 mb-3">{isEs ? "Configuración del Programa" : "Program Settings"}</h2>
+      <div className="flex items-center justify-between gap-3 px-1 mb-3">
+        <h2 className="text-lg font-bold">{isEs ? "Configuración del Programa" : "Program Settings"}</h2>
+        <SyncStatusInline />
+      </div>
 
       {/* Meeting start time */}
       <div className="px-4 py-4 bg-surface rounded-xl border border-slate-200 dark:border-slate-700 mb-3">
