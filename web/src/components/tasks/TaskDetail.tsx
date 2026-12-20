@@ -6,6 +6,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { cn } from "@/lib/utils";
 import { useT, dateTimeString } from "@/lib/i18n";
 import { useStore } from "@/lib/store";
+import { useStandaloneOrTouch } from "@/lib/pwa";
 import type { Task, TaskRecurrence } from "@/types/tasks";
 import TaskCheckbox, { useTaskCompletion } from "@/components/tasks/TaskCheckbox";
 import { EASE_OUT, SPRING_SOFT } from "@/components/ui/motion";
@@ -496,6 +497,7 @@ function SubtaskRow({
 }) {
   const { t } = useT();
   const { completing, checked, toggle } = useTaskCompletion(subtask);
+  const alwaysShowActions = useStandaloneOrTouch();
   const completedVisual = subtask.completed || completing;
   const updateTask = useStore((s) => s.updateTask);
   const deleteTask = useStore((s) => s.deleteTask);
@@ -548,7 +550,12 @@ function SubtaskRow({
         type="button"
         onClick={() => onOpenTask(subtask.id)}
         aria-label={t("tasks.openDetails")}
-        className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 opacity-0 transition-opacity hover:bg-slate-100 group-hover:opacity-100 focus-visible:opacity-100 dark:hover:bg-slate-800"
+        className={cn(
+          "flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 transition-opacity hover:bg-slate-100 dark:hover:bg-slate-800",
+          alwaysShowActions
+            ? "opacity-100"
+            : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
+        )}
       >
         <span className="material-symbols-outlined text-base">open_in_new</span>
       </button>
@@ -556,7 +563,12 @@ function SubtaskRow({
         type="button"
         onClick={() => deleteTask(subtask.id)}
         aria-label={t("tasks.deleteTask")}
-        className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 opacity-0 transition-opacity hover:bg-red-50 hover:text-red-500 group-hover:opacity-100 focus-visible:opacity-100 dark:hover:bg-red-500/10"
+        className={cn(
+          "flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 transition-opacity hover:bg-red-50 hover:text-red-500 dark:hover:bg-red-500/10",
+          alwaysShowActions
+            ? "opacity-100"
+            : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
+        )}
       >
         <span className="material-symbols-outlined text-base">delete</span>
       </button>
