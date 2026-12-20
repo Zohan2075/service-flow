@@ -1,5 +1,6 @@
 import type { InterestedPerson, Language } from "@/types/data";
-import { dateTimeString, type TranslationKey } from "@/lib/i18n";
+import { parseLocalDateKey } from "@/types/data";
+import { dateTimeString, longDate, type TranslationKey } from "@/lib/i18n";
 
 interface BuildInterestedPersonShareTextArgs {
   person: InterestedPerson;
@@ -60,9 +61,10 @@ export function buildInterestedPersonShareText({
     );
   }
 
-  if (person.initial_conversation_date) {
+  const initialConversationDate = parseLocalDateKey(person.initial_conversation_date);
+  if (initialConversationDate) {
     lines.push(
-      `💬 ${t("interested.initialConversation")}: ${dateTimeString(new Date(person.initial_conversation_date), language)}`,
+      `💬 ${t("interested.initialConversation")}: ${longDate(initialConversationDate, language)}`,
     );
   }
 

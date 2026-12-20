@@ -4,11 +4,12 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { InterestedPerson, InterestedPersonStatus } from "@/types/data";
+import { parseLocalDateKey } from "@/types/data";
 import { useStore } from "@/lib/store";
 import { isInterestedPersonCompleted } from "@/lib/isoWeek";
 import { buildInterestedPersonShareText } from "@/lib/share";
 import { cn, copyTextToClipboard } from "@/lib/utils";
-import { useT, dateTimeString } from "@/lib/i18n";
+import { useT, dateTimeString, longDate } from "@/lib/i18n";
 import toast from "react-hot-toast";
 import { motion } from "motion/react";
 import SegmentedControl from "@/components/ui/SegmentedControl";
@@ -250,7 +251,12 @@ function InterestedDashboard() {
               const isSpecial = Boolean(person.is_special) && statusInfo.specialEnabled;
               const completed = isInterestedPersonCompleted(person);
               if (tab === "finished") {
-                const lastVisitDate = person.next_visit_date ?? person.initial_conversation_date;
+                const initialConversationDate = parseLocalDateKey(person.initial_conversation_date);
+                const lastVisitLabel = person.next_visit_date
+                  ? dateTimeString(new Date(person.next_visit_date), settings.language)
+                  : initialConversationDate
+                    ? longDate(initialConversationDate, settings.language)
+                    : null;
                 return (
                   <motion.div
                     key={person.id}
@@ -303,9 +309,9 @@ function InterestedDashboard() {
                         </span>
                         {statusInfo.name}
                       </p>
-                      {lastVisitDate && (
+                      {lastVisitLabel && (
                         <p className="text-xs text-slate-500 mt-0.5">
-                          {dateTimeString(new Date(lastVisitDate), settings.language)}
+                          {lastVisitLabel}
                         </p>
                       )}
                     </div>

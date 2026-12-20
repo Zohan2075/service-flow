@@ -7,6 +7,7 @@ import { MapContainer, Marker, TileLayer, useMap, useMapEvents, CircleMarker } f
 import { useEffect, useRef, useState, useMemo } from "react";
 import { createPortal } from "react-dom";
 import type { InterestedPerson, InterestedPersonStatus } from "@/types/data";
+import { toLocalDateKey } from "@/types/data";
 import { useStore } from "@/lib/store";
 import { cn, copyTextToClipboard } from "@/lib/utils";
 import { commentTimestamp, useT } from "@/lib/i18n";
@@ -87,7 +88,7 @@ export default function InterestedPersonModal({ person, onClose }: Props) {
   );
   const [address, setAddress] = useState(person?.address ?? "");
   const [initialConversationDate, setInitialConversationDate] = useState(
-    person?.initial_conversation_date ?? ""
+    toLocalDateKey(person?.initial_conversation_date) ?? ""
   );
   const [nextVisitDate, setNextVisitDate] = useState(() => {
     const iso = person?.next_visit_date ?? "";
@@ -258,7 +259,7 @@ export default function InterestedPersonModal({ person, onClose }: Props) {
         comments: comments.trim() || null,
         latitude: lat,
         longitude: lng,
-        initial_conversation_date: initialConversationDate || null,
+        initial_conversation_date: toLocalDateKey(initialConversationDate),
         next_visit_date: (() => {
           if (nextVisitDate) {
             return new Date(`${nextVisitDate}T${nextVisitTime || "00:00"}:00`).toISOString();

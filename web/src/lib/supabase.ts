@@ -10,6 +10,7 @@ import type {
   InterestedPerson,
   InterestedStatusConfig,
 } from "@/types/data";
+import { toLocalDateKey, toUtcDateTimestamp } from "@/types/data";
 import type {
   MeetingSession,
   PresidingConfig,
@@ -339,7 +340,7 @@ export async function pushInterestedPeople(
     comments: p.comments ?? null,
     latitude: p.latitude ?? null,
     longitude: p.longitude ?? null,
-    initial_conversation_date: p.initial_conversation_date ?? null,
+    initial_conversation_date: toUtcDateTimestamp(p.initial_conversation_date),
     next_visit_date: p.next_visit_date ?? null,
     next_visit_weekly_day: p.next_visit_weekly_day ?? null,
     status: p.status,
@@ -380,7 +381,7 @@ export async function pullInterestedPeople(
       comments: r.comments ?? null,
       latitude: r.latitude ?? null,
       longitude: r.longitude ?? null,
-      initial_conversation_date: r.initial_conversation_date ?? null,
+      initial_conversation_date: toLocalDateKey(r.initial_conversation_date),
       next_visit_date: r.next_visit_date ?? null,
       next_visit_weekly_day: r.next_visit_weekly_day ?? null,
       status: r.status,

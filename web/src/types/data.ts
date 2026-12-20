@@ -141,7 +141,7 @@ export interface InterestedPerson {
   comments: string | null;
   latitude: number | null;
   longitude: number | null;
-  initial_conversation_date: string | null;  // ISO 8601 date — when the initial conversation happened
+  initial_conversation_date: string | null;  // local calendar date YYYY-MM-DD (tolerates legacy ISO timestamps)
   next_visit_date: string | null;  // ISO 8601 date
   next_visit_weekly_day: number | null;  // 0=Sun…6=Sat — when set, next visit repeats weekly on this day
   status: InterestedPersonStatus;
@@ -280,6 +280,37 @@ export function calendarDateKey(iso: string): string {
     String(date.getMonth() + 1).padStart(2, "0"),
     String(date.getDate()).padStart(2, "0"),
   ].join("-");
+}
+
+const LOCAL_DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Normalizes a date-only value (YYYY-MM-DD) or a legacy ISO/Postgres timestamp
+ * to a local calendar date key. Legacy timestamps store the intended calendar
+ * day at UTC midnight, so the leading date part is preserved.
+ */
+export function toLocalDateKey(value: string | null | undefined): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (LOCAL_DATE_KEY_PATTERN.test(trimmed)) return trimmed;
+  const match = trimmed.match(/^(\d{4}-\d{2}-\d{2})(?:[T\s]|$)/);
+  return match ? match[1] : null;
+}
+
+/** Parses a date key as a local calendar Date (no UTC day shift). */
+export function parseLocalDateKey(value: string | null | undefined): Date | null {
+  const dateKey = toLocalDateKey(value);
+  if (!dateKey) return null;
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/** Converts a date key to a UTC-midnight ISO timestamp for TIMESTAMPTZ columns. */
+export function toUtcDateTimestamp(value: string | null | undefined): string | null {
+  const dateKey = toLocalDateKey(value);
+  return dateKey ? `${dateKey}T00:00:00.000Z` : null;
 }
 
 export function buildCalendarDays(
