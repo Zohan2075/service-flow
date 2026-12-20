@@ -28,6 +28,10 @@ const GENDER_COLORS: Record<"male" | "female" | "other", string> = {
   other: "#94a3b8",
 };
 
+// Golden treatment for people marked as special under a special-enabled status.
+const SPECIAL_CARD_CLASSES =
+  "border-amber-400/70 bg-gradient-to-br from-amber-50 via-yellow-100 to-amber-200 shadow-[0_10px_24px_-12px_rgba(217,119,6,0.65)] hover:border-amber-500 dark:border-amber-400/45 dark:from-amber-950 dark:via-amber-900/80 dark:to-yellow-900/55 dark:shadow-[0_10px_26px_-12px_rgba(245,158,11,0.5)] dark:hover:border-amber-300/70";
+
 type StatusFilter = "all" | InterestedPersonStatus;
 
 // A one-time person counts as finished forever once completed; weekly people
@@ -91,15 +95,15 @@ function InterestedDashboard() {
 
   // Build lookup maps from customizable statuses (fall back to defaults if empty)
   const statusMap = useMemo(() => {
-    const map = new Map<string, { name: string; color: string; icon: string }>();
+    const map = new Map<string, { name: string; color: string; icon: string; specialEnabled: boolean }>();
     for (const s of interestedStatuses) {
-      map.set(s.id, { name: s.name, color: s.color, icon: s.icon });
+      map.set(s.id, { name: s.name, color: s.color, icon: s.icon, specialEnabled: Boolean(s.special_enabled) });
     }
     return map;
   }, [interestedStatuses]);
 
   const getStatusInfo = (id: InterestedPersonStatus) =>
-    statusMap.get(id) ?? { name: id.replace(/_/g, " "), color: "#2094f3", icon: "person" };
+    statusMap.get(id) ?? { name: id.replace(/_/g, " "), color: "#2094f3", icon: "person", specialEnabled: false };
 
   // Filter options: "All" + custom-ordered statuses
   const filterOptions: { id: StatusFilter; label: string; color?: string }[] = [
@@ -243,6 +247,7 @@ function InterestedDashboard() {
           <StaggerGroup className="space-y-2" step={0.03}>
             {filteredPeople.map((person) => {
               const statusInfo = getStatusInfo(person.status);
+              const isSpecial = Boolean(person.is_special) && statusInfo.specialEnabled;
               const completed = isInterestedPersonCompleted(person);
               if (tab === "finished") {
                 const lastVisitDate = person.next_visit_date ?? person.initial_conversation_date;
@@ -256,13 +261,23 @@ function InterestedDashboard() {
                     transition={SPRING_SOFT}
                     onClick={() => handleOpenEdit(person)}
                     onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleOpenEdit(person); } }}
-                    className="w-full text-left bg-surface rounded-xl border border-slate-200 dark:border-slate-800 p-3 flex items-center gap-3 relative overflow-hidden cursor-pointer hover:border-primary/30 transition-colors"
-                    style={{
-                      borderLeft: `4px solid ${statusInfo.color}`,
-                      background: person.gender === "female"
-                        ? "linear-gradient(90deg, transparent 70%, rgba(236, 72, 153, 0.15) 100%)"
-                        : "linear-gradient(90deg, transparent 85%, rgba(59, 130, 246, 0.08) 100%)",
-                    }}
+                    data-special-card={isSpecial ? "true" : undefined}
+                    className={cn(
+                      "w-full text-left bg-surface rounded-xl border p-3 flex items-center gap-3 relative overflow-hidden cursor-pointer transition-colors",
+                      isSpecial
+                        ? SPECIAL_CARD_CLASSES
+                        : "border-slate-200 hover:border-primary/30 dark:border-slate-800"
+                    )}
+                    style={
+                      isSpecial
+                        ? { borderLeft: "4px solid #f59e0b" }
+                        : {
+                            borderLeft: `4px solid ${statusInfo.color}`,
+                            background: person.gender === "female"
+                              ? "linear-gradient(90deg, transparent 70%, rgba(236, 72, 153, 0.15) 100%)"
+                              : "linear-gradient(90deg, transparent 85%, rgba(59, 130, 246, 0.08) 100%)",
+                          }
+                    }
                   >
                     <span
                       className="size-3 rounded-full shrink-0"
@@ -328,16 +343,24 @@ function InterestedDashboard() {
                   whileHover={{ y: -2 }}
                   transition={SPRING_SOFT}
                   onClick={() => handleOpenEdit(person)}
+                  data-special-card={isSpecial ? "true" : undefined}
                   className={cn(
-                    "w-full text-left bg-surface rounded-xl border border-slate-200 dark:border-slate-800 p-3 flex items-center gap-3 cursor-pointer hover:border-primary/30 transition-colors relative overflow-hidden",
+                    "w-full text-left bg-surface rounded-xl border p-3 flex items-center gap-3 cursor-pointer transition-colors relative overflow-hidden",
+                    isSpecial
+                      ? SPECIAL_CARD_CLASSES
+                      : "border-slate-200 hover:border-primary/30 dark:border-slate-800",
                     completed && "opacity-60"
                   )}
-                  style={{
-                    borderLeft: `4px solid ${statusInfo.color}`,
-                    background: person.gender === "female"
-                      ? "linear-gradient(90deg, transparent 70%, rgba(236, 72, 153, 0.15) 100%)"
-                      : "linear-gradient(90deg, transparent 85%, rgba(59, 130, 246, 0.08) 100%)",
-                  }}
+                  style={
+                    isSpecial
+                      ? { borderLeft: "4px solid #f59e0b" }
+                      : {
+                          borderLeft: `4px solid ${statusInfo.color}`,
+                          background: person.gender === "female"
+                            ? "linear-gradient(90deg, transparent 70%, rgba(236, 72, 153, 0.15) 100%)"
+                            : "linear-gradient(90deg, transparent 85%, rgba(59, 130, 246, 0.08) 100%)",
+                        }
+                  }
                 >
                   <span
                     className="size-3 rounded-full shrink-0"

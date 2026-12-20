@@ -147,6 +147,7 @@ export interface InterestedPerson {
   status: InterestedPersonStatus;
   completed: boolean;
   completedWeekKey?: string | null;  // ISO week key "YYYY-Www" of the week this person was last marked completed
+  is_special?: boolean;  // Golden card treatment; only available for statuses with special_enabled
   created_at: string;
   updated_at: string;
 }
@@ -157,12 +158,13 @@ export interface InterestedStatusConfig {
   color: string;
   icon: string;
   sort_order: number;
+  special_enabled?: boolean;  // Allows marking people of this status as special (golden cards)
 }
 
 export const DEFAULT_INTERESTED_STATUSES: InterestedStatusConfig[] = [
-  { id: "bible_student", name: "Bible Student", color: "#2094f3", icon: "school", sort_order: 0 },
-  { id: "return_visit", name: "Return Visit", color: "#10b981", icon: "location_on", sort_order: 1 },
-  { id: "interested_person", name: "Interested Person", color: "#f97316", icon: "person", sort_order: 2 },
+  { id: "bible_student", name: "Bible Student", color: "#2094f3", icon: "school", sort_order: 0, special_enabled: false },
+  { id: "return_visit", name: "Return Visit", color: "#10b981", icon: "location_on", sort_order: 1, special_enabled: false },
+  { id: "interested_person", name: "Interested Person", color: "#f97316", icon: "person", sort_order: 2, special_enabled: false },
 ];
 
 export interface CalendarDay {

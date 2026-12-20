@@ -504,6 +504,10 @@ const translations = {
     "interested.copyInfo": "Copy info",
     "interested.copied": "Copied to clipboard",
     "interested.copyFailed": "Couldn't copy",
+    "interested.specialTag": "Special",
+    "interested.specialOption": "Special option",
+    "interested.enableSpecial": "Enable special option",
+    "interested.disableSpecial": "Disable special option",
 
     // Time tab (Tiempo)
     "time.title": "Time",
@@ -1083,6 +1087,10 @@ const translations = {
     "interested.copyInfo": "Copiar información",
     "interested.copied": "Copiado al portapapeles",
     "interested.copyFailed": "No se pudo copiar",
+    "interested.specialTag": "Especial",
+    "interested.specialOption": "Opción especial",
+    "interested.enableSpecial": "Activar opción especial",
+    "interested.disableSpecial": "Desactivar opción especial",
 
     // Time tab (Tiempo)
     "time.title": "Tiempo",

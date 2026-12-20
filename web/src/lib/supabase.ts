@@ -345,6 +345,7 @@ export async function pushInterestedPeople(
     status: p.status,
     completed: p.completed ?? false,
     completed_week_key: p.completedWeekKey ?? null,
+    is_special: p.is_special === true,
     created_at: p.created_at,
     updated_at: p.updated_at,
   }));
@@ -385,6 +386,7 @@ export async function pullInterestedPeople(
       status: r.status,
       completed: r.completed ?? false,
       completedWeekKey: r.completed_week_key ?? null,
+      is_special: r.is_special ?? false,
       created_at: r.created_at,
       updated_at: r.updated_at,
     }),
@@ -410,6 +412,7 @@ export async function pushInterestedStatuses(
     color: s.color,
     icon: s.icon,
     sort_order: s.sort_order,
+    special_enabled: s.special_enabled === true,
     updated_at: new Date().toISOString(),
   }));
   const { error: upsErr } = await client.from("interested_statuses").upsert(rows, { onConflict: "id" });
@@ -439,6 +442,7 @@ export async function pullInterestedStatuses(
       color: r.color,
       icon: r.icon,
       sort_order: r.sort_order,
+      special_enabled: r.special_enabled ?? false,
     }),
   );
 }

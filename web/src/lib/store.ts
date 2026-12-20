@@ -334,7 +334,7 @@ interface AppState {
   deleteInterestedPerson: (id: string) => void;
 
   // interested status config actions
-  addInterestedStatus: (name: string, color: string, icon: string) => string;
+  addInterestedStatus: (name: string, color: string, icon: string, specialEnabled?: boolean) => string;
   deleteInterestedStatus: (id: string) => { reassignedTo: string; affectedCount: number } | null;
   updateInterestedStatus: (id: string, patch: Partial<InterestedStatusConfig>) => void;
   reorderInterestedStatuses: (orderedIds: string[]) => void;
@@ -1890,7 +1890,7 @@ presidingConfig: getDefaultPresidingConfig(),
         ),
 
       // â”€â”€ Interested Status Config â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-      addInterestedStatus: (name, color, icon) => {
+      addInterestedStatus: (name, color, icon, specialEnabled) => {
         const id = `custom_${crypto.randomUUID()}`;
         set((s) =>
           withPendingSync({
@@ -1902,6 +1902,7 @@ presidingConfig: getDefaultPresidingConfig(),
                 color,
                 icon,
                 sort_order: s.interestedStatuses.length,
+                special_enabled: specialEnabled === true,
               },
             ],
           })

@@ -68,7 +68,7 @@ export default function InterestedPersonModal({ person, onClose }: Props) {
     return interestedStatuses
       .slice()
       .sort((a, b) => a.sort_order - b.sort_order)
-      .map((s) => ({ id: s.id, name: s.name, color: s.color, icon: s.icon }));
+      .map((s) => ({ id: s.id, name: s.name, color: s.color, icon: s.icon, specialEnabled: Boolean(s.special_enabled) }));
   }, [interestedStatuses]);
 
   const getStatusColor = (id: InterestedPersonStatus) =>
@@ -106,6 +106,7 @@ export default function InterestedPersonModal({ person, onClose }: Props) {
   );
   const [comments, setComments] = useState(person?.comments ?? "");
   const [completed, setCompleted] = useState(person?.completed ?? false);
+  const [special, setSpecial] = useState(person?.is_special ?? false);
   const [lat, setLat] = useState<number | null>(person?.latitude ?? null);
   const [lng, setLng] = useState<number | null>(person?.longitude ?? null);
   const [copied, setCopied] = useState(false);
@@ -117,6 +118,10 @@ export default function InterestedPersonModal({ person, onClose }: Props) {
   const [showMap, setShowMap] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [confirmSave, setConfirmSave] = useState(false);
+
+  const specialAvailable = Boolean(
+    statusOptions.find((option) => option.id === status)?.specialEnabled
+  );
 
   const markDirty = () => setDirty(true);
 
@@ -275,6 +280,7 @@ export default function InterestedPersonModal({ person, onClose }: Props) {
         next_visit_weekly_day: nextVisitWeeklyDay,
         status,
         completed,
+        is_special: specialAvailable ? special : false,
       };
 
       if (isEditing && person) {
@@ -463,6 +469,33 @@ export default function InterestedPersonModal({ person, onClose }: Props) {
                 </OptionChip>
               ))}
             </div>
+            {specialAvailable && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSpecial((value) => !value);
+                  markDirty();
+                }}
+                data-special-tag="true"
+                aria-pressed={special}
+                title={t("interested.specialTag")}
+                className={cn(
+                  "mt-2 inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors",
+                  special
+                    ? "border-amber-400 bg-gradient-to-r from-amber-100 via-yellow-100 to-amber-200 text-amber-800 shadow-[0_6px_16px_-8px_rgba(217,119,6,0.55)] dark:border-amber-400/50 dark:from-amber-500/25 dark:via-yellow-500/20 dark:to-amber-600/25 dark:text-amber-200"
+                    : "border-slate-200 text-slate-500 hover:border-amber-300 hover:text-amber-700 dark:border-slate-700 dark:text-slate-400 dark:hover:border-amber-400/40 dark:hover:text-amber-200"
+                )}
+              >
+                <span
+                  className="material-symbols-outlined text-sm leading-none"
+                  style={special ? { fontVariationSettings: "'FILL' 1" } : undefined}
+                  aria-hidden="true"
+                >
+                  star
+                </span>
+                {t("interested.specialTag")}
+              </button>
+            )}
           </div>
 
           {/* Address & Location (collapsible) */}

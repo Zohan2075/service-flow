@@ -2483,6 +2483,28 @@ function SortableStatusItem({
         </div>
         <div className="flex items-center gap-1 shrink-0">
           <button
+            type="button"
+            onClick={() => onUpdate({ special_enabled: !status.special_enabled })}
+            data-special-toggle={status.id}
+            aria-pressed={status.special_enabled === true}
+            aria-label={status.special_enabled ? t("interested.disableSpecial") : t("interested.enableSpecial")}
+            title={status.special_enabled ? t("interested.disableSpecial") : t("interested.enableSpecial")}
+            className={cn(
+              "transition-colors",
+              status.special_enabled
+                ? "text-amber-500 hover:text-amber-600 dark:text-amber-300 dark:hover:text-amber-200"
+                : "text-slate-400 hover:text-amber-500"
+            )}
+          >
+            <span
+              className="material-symbols-outlined text-base"
+              style={status.special_enabled ? { fontVariationSettings: "'FILL' 1" } : undefined}
+              aria-hidden="true"
+            >
+              star
+            </span>
+          </button>
+          <button
             onClick={() => (editing ? handleCancel() : setEditing(true))}
             className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
           >
@@ -2642,19 +2664,21 @@ function ColorPickerField({
 
 // --- Add Status Button -------------------------------------------------------
 
-function AddStatusButton({ onAdd }: { onAdd: (name: string, color: string, icon: string) => void }) {
+function AddStatusButton({ onAdd }: { onAdd: (name: string, color: string, icon: string, specialEnabled: boolean) => void }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [color, setColor] = useState(COLORS[0]);
   const [icon, setIcon] = useState(ICONS[14] ?? "person");
+  const [specialEnabled, setSpecialEnabled] = useState(false);
 
   const handleSave = () => {
     if (!name.trim()) return;
-    onAdd(name.trim(), color, icon);
+    onAdd(name.trim(), color, icon, specialEnabled);
     setName("");
     setColor(COLORS[0]);
     setIcon(ICONS[14] ?? "person");
+    setSpecialEnabled(false);
     setOpen(false);
   };
 
@@ -2708,6 +2732,28 @@ function AddStatusButton({ onAdd }: { onAdd: (name: string, color: string, icon:
         </div>
       </div>
 
+      <button
+        type="button"
+        onClick={() => setSpecialEnabled((value) => !value)}
+        data-special-option-toggle="true"
+        aria-pressed={specialEnabled}
+        className={cn(
+          "w-full flex items-center justify-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold transition-colors",
+          specialEnabled
+            ? "border-amber-400 bg-gradient-to-r from-amber-100 via-yellow-100 to-amber-200 text-amber-800 dark:border-amber-400/50 dark:from-amber-500/25 dark:via-yellow-500/20 dark:to-amber-600/25 dark:text-amber-200"
+            : "border-slate-200 text-slate-500 hover:border-amber-300 hover:text-amber-700 dark:border-slate-700 dark:text-slate-400 dark:hover:border-amber-400/40 dark:hover:text-amber-200"
+        )}
+      >
+        <span
+          className="material-symbols-outlined text-base"
+          style={specialEnabled ? { fontVariationSettings: "'FILL' 1" } : undefined}
+          aria-hidden="true"
+        >
+          star
+        </span>
+        {t("interested.specialOption")}
+      </button>
+
       <div className="flex gap-2">
         <button
           onClick={handleSave}
@@ -2717,7 +2763,10 @@ function AddStatusButton({ onAdd }: { onAdd: (name: string, color: string, icon:
           {t("settings.save")}
         </button>
         <button
-          onClick={() => setOpen(false)}
+          onClick={() => {
+            setOpen(false);
+            setSpecialEnabled(false);
+          }}
           className="flex-1 py-2 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
         >
           {t("settings.cancel")}
