@@ -29,10 +29,6 @@ const GENDER_COLORS: Record<"male" | "female" | "other", string> = {
   other: "#94a3b8",
 };
 
-// Golden treatment for people marked as special under a special-enabled status.
-const SPECIAL_CARD_CLASSES =
-  "border-amber-400/70 bg-gradient-to-br from-amber-50 via-yellow-100 to-amber-200 shadow-[0_10px_24px_-12px_rgba(217,119,6,0.65)] hover:border-amber-500 dark:border-amber-400/45 dark:from-amber-950 dark:via-amber-900/80 dark:to-yellow-900/55 dark:shadow-[0_10px_26px_-12px_rgba(245,158,11,0.5)] dark:hover:border-amber-300/70";
-
 type StatusFilter = "all" | InterestedPersonStatus;
 
 // A one-time person counts as finished forever once completed; weekly people
@@ -271,12 +267,12 @@ function InterestedDashboard() {
                     className={cn(
                       "w-full text-left bg-surface rounded-xl border p-3 flex items-center gap-3 relative overflow-hidden cursor-pointer transition-colors",
                       isSpecial
-                        ? SPECIAL_CARD_CLASSES
+                        ? "interested-special-card"
                         : "border-slate-200 hover:border-primary/30 dark:border-slate-800"
                     )}
                     style={
                       isSpecial
-                        ? { borderLeft: "4px solid #f59e0b" }
+                        ? undefined
                         : {
                             borderLeft: `4px solid ${statusInfo.color}`,
                             background: person.gender === "female"
@@ -353,13 +349,13 @@ function InterestedDashboard() {
                   className={cn(
                     "w-full text-left bg-surface rounded-xl border p-3 flex items-center gap-3 cursor-pointer transition-colors relative overflow-hidden",
                     isSpecial
-                      ? SPECIAL_CARD_CLASSES
+                      ? "interested-special-card"
                       : "border-slate-200 hover:border-primary/30 dark:border-slate-800",
                     completed && "opacity-60"
                   )}
                   style={
                     isSpecial
-                      ? { borderLeft: "4px solid #f59e0b" }
+                      ? undefined
                       : {
                           borderLeft: `4px solid ${statusInfo.color}`,
                           background: person.gender === "female"
