@@ -809,7 +809,8 @@ export async function pullTaskLists(userId: string): Promise<TaskList[]> {
     .from("task_lists")
     .select("*")
     .eq("user_id", userId)
-    .order("sort_order");
+    .order("sort_order")
+    .order("created_at");
   if (error) throw new Error(`pullTaskLists: ${error.message}`);
   return (data ?? []).map(
     (row): TaskList => ({

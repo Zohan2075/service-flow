@@ -571,17 +571,12 @@ function ensureTaskLists(
   if (lists.length === 0) {
     return [createDefaultTaskList(settings)];
   }
-  if (lists.some((list) => list.is_default)) {
-    return lists;
-  }
-  return lists.map((list, index) =>
-    index === 0 ? { ...list, is_default: true } : list
-  );
+  return normalizeTaskLists(lists);
 }
 
 function normalizeTaskLists(raw: unknown): TaskList[] {
   if (!Array.isArray(raw)) return [];
-  return raw
+  const sorted = raw
     .flatMap((value, index) => {
       const item = value as Partial<TaskList> | null;
       if (!item || typeof item.id !== "string" || item.id === "") return [];
@@ -601,7 +596,26 @@ function normalizeTaskLists(raw: unknown): TaskList[] {
         } satisfies TaskList,
       ];
     })
-    .sort((a, b) => a.sort_order - b.sort_order);
+    .sort(
+      (a, b) =>
+        a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at)
+    );
+  if (sorted.length === 0) return sorted;
+  // Keep exactly one default list. When several were marked default (e.g. a
+  // stale device created a second one), preserve the oldest as the default.
+  const defaultLists = sorted.filter((list) => list.is_default);
+  const chosenDefault =
+    defaultLists.length > 0
+      ? defaultLists.reduce((oldest, current) =>
+          current.created_at.localeCompare(oldest.created_at) < 0
+            ? current
+            : oldest
+        )
+      : sorted[0];
+  return sorted.map((list) => ({
+    ...list,
+    is_default: list.id === chosenDefault.id,
+  }));
 }
 
 function normalizeTaskLabels(raw: unknown): TaskLabel[] {
@@ -683,35 +697,56 @@ function normalizeTasks(raw: unknown): Task[] {
 /** Next due date for a recurring task, preserving the local calendar day. */
 function nextRecurrenceDate(
   dateKey: string,
-  recurrence: TaskRecurrence
+  recurrence: TaskRecurrence,
+  floorDateKey?: string
 ): string | null {
   if (recurrence === "none") return null;
   const base = parseLocalDateKey(dateKey);
   if (!base) return null;
-  const next =
-    recurrence === "daily"
-      ? addDays(base, 1)
-      : recurrence === "weekly"
-        ? addDays(base, 7)
-        : addMonths(base, 1);
-  const month = String(next.getMonth() + 1).padStart(2, "0");
-  const day = String(next.getDate()).padStart(2, "0");
-  return `${next.getFullYear()}-${month}-${day}`;
+  if (recurrence === "monthly") {
+    let months = 1;
+    let candidate = addMonths(base, months);
+    while (
+      floorDateKey &&
+      formatLocalDateKey(candidate) <= floorDateKey &&
+      months < 2400
+    ) {
+      months += 1;
+      candidate = addMonths(base, months);
+    }
+    return formatLocalDateKey(candidate);
+  }
+  const stepDays = recurrence === "daily" ? 1 : 7;
+  let steps = 1;
+  let candidate = addDays(base, stepDays);
+  while (
+    floorDateKey &&
+    formatLocalDateKey(candidate) <= floorDateKey &&
+    steps < 50000
+  ) {
+    steps += 1;
+    candidate = addDays(base, stepDays * steps);
+  }
+  return formatLocalDateKey(candidate);
 }
 
 /**
  * Builds the open copy for the next occurrence of a recurring task. Returns
- * null when the task does not repeat, has no due date, or already spawned.
+ * null when the task does not repeat or already spawned its next occurrence.
+ * Tasks without a due date use the completion day as the base, and overdue
+ * recurring tasks advance to the next future occurrence.
  */
 function buildNextTaskOccurrence(task: Task, timestamp: string): Task | null {
-  if (
-    task.recurrence === "none" ||
-    task.recurrence_spawned ||
-    !task.due_date
-  ) {
+  if (task.recurrence === "none" || task.recurrence_spawned) {
     return null;
   }
-  const dueDate = nextRecurrenceDate(task.due_date, task.recurrence);
+  const completedDateKey = formatLocalDateKey(new Date(timestamp));
+  const baseDateKey = task.due_date ?? completedDateKey;
+  const dueDate = nextRecurrenceDate(
+    baseDateKey,
+    task.recurrence,
+    completedDateKey
+  );
   if (!dueDate) return null;
   return {
     ...task,
@@ -733,6 +768,11 @@ function parseLocalDateKey(dateKey: string): Date | null {
   const [year, month, day] = dateKey.split("-").map(Number);
   const date = new Date(year, month - 1, day);
   return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/** Formats a Date as a local calendar key (never UTC, so no day shift). */
+function formatLocalDateKey(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
 /**

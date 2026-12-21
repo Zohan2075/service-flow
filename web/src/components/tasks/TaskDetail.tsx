@@ -25,6 +25,11 @@ const RECURRENCE_OPTIONS: { value: TaskRecurrence; key: "tasks.recurrenceNone" |
   { value: "monthly", key: "tasks.recurrenceMonthly" },
 ];
 
+function localTodayDateKey(): string {
+  const date = new Date();
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
 export default function TaskDetail({ taskId, onClose, onOpenTask, onDelete }: TaskDetailProps) {
   const { t, language } = useT();
   const tasks = useStore((s) => s.tasks);
@@ -42,6 +47,36 @@ export default function TaskDetail({ taskId, onClose, onOpenTask, onDelete }: Ta
   const [notes, setNotes] = useState(task?.notes ?? "");
   const [subtaskTitle, setSubtaskTitle] = useState("");
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const draftsRef = useRef({
+    taskId: task?.id ?? null,
+    title,
+    notes,
+  });
+  draftsRef.current = {
+    taskId: task?.id ?? null,
+    title,
+    notes,
+  };
+
+  useEffect(() => {
+    // Safety net for touch/PWA/route changes: flush in-flight drafts on unmount.
+    return () => {
+      const draft = draftsRef.current;
+      if (!draft.taskId) return;
+      const current = useStore
+        .getState()
+        .tasks.find((candidate) => candidate.id === draft.taskId);
+      if (!current) return;
+      const nextTitle = draft.title.trim();
+      if (nextTitle && nextTitle !== current.title) {
+        updateTask(draft.taskId, { title: nextTitle });
+      }
+      const nextNotes = draft.notes.trim() === "" ? null : draft.notes;
+      if (nextNotes !== current.notes) {
+        updateTask(draft.taskId, { notes: nextNotes });
+      }
+    };
+  }, [updateTask]);
 
   useEffect(() => {
     setTitle(task?.title ?? "");
@@ -115,11 +150,20 @@ export default function TaskDetail({ taskId, onClose, onOpenTask, onDelete }: Ta
     setSubtaskTitle("");
   };
 
+  const handleOpenTask = (nextTaskId: string) => {
+    // Save any in-flight title/notes edits before switching tasks.
+    commitDrafts();
+    onOpenTask(nextTaskId);
+  };
+
   const handleBackToParent = () => {
     if (!parentTask) return;
-    // Save any in-flight title/notes edits before navigating one level up.
+    handleOpenTask(parentTask.id);
+  };
+
+  const handleClose = () => {
     commitDrafts();
-    onOpenTask(parentTask.id);
+    onClose();
   };
 
   const handleDelete = () => {
@@ -144,7 +188,7 @@ export default function TaskDetail({ taskId, onClose, onOpenTask, onDelete }: Ta
             type="button"
             aria-label={t("tasks.close")}
             className="absolute inset-0 bg-slate-950/40 backdrop-blur-[2px]"
-            onClick={onClose}
+            onClick={handleClose}
           />
           <motion.section
             role="dialog"
@@ -204,7 +248,7 @@ export default function TaskDetail({ taskId, onClose, onOpenTask, onDelete }: Ta
                 </button>
                 <button
                   type="button"
-                  onClick={onClose}
+                  onClick={handleClose}
                   aria-label={t("tasks.close")}
                   className="flex h-10 w-10 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 dark:hover:bg-slate-800"
                 >
@@ -356,12 +400,19 @@ export default function TaskDetail({ taskId, onClose, onOpenTask, onDelete }: Ta
                   <dd className="flex-1">
                     <select
                       value={task.recurrence}
-                      onChange={(event) =>
-                        updateTask(task.id, {
-                          recurrence: event.target.value as TaskRecurrence,
+                      onChange={(event) => {
+                        const recurrence = event.target.value as TaskRecurrence;
+                        const patch: Partial<Omit<Task, "id" | "created_at" | "list_id" | "parent_id">> = {
+                          recurrence,
                           recurrence_spawned: false,
-                        })
-                      }
+                        };
+                        // A recurring task needs a starting day so completing it
+                        // can schedule the next occurrence (default: today).
+                        if (recurrence !== "none" && !task.due_date) {
+                          patch.due_date = localTodayDateKey();
+                        }
+                        updateTask(task.id, patch);
+                      }}
                       aria-label={t("tasks.recurrence")}
                       className="min-h-10 w-full rounded-xl border border-slate-200 bg-surface px-3 text-sm font-medium text-slate-700 outline-none transition-colors focus:border-primary dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                     >
@@ -439,7 +490,7 @@ export default function TaskDetail({ taskId, onClose, onOpenTask, onDelete }: Ta
                     <SubtaskRow
                       key={subtask.id}
                       subtask={subtask}
-                      onOpenTask={onOpenTask}
+                      onOpenTask={handleOpenTask}
                     />
                   ))}
                 </ul>
