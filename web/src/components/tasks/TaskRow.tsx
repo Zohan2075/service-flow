@@ -30,6 +30,32 @@ export function dateKeyToDate(dateKey: string): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+/** Formats a stored local `HH:MM` task time as 12-hour (e.g. 9:00 PM). */
+export function formatTaskTime(
+  time: string | null | undefined,
+  language: Language
+): string | null {
+  if (!time) return null;
+  const match = /^(\d{1,2}):(\d{2})/.exec(time);
+  if (!match) return time;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (
+    !Number.isFinite(hours) ||
+    !Number.isFinite(minutes) ||
+    hours > 23 ||
+    minutes > 59
+  ) {
+    return time;
+  }
+  const date = new Date(2000, 0, 1, hours, minutes);
+  return new Intl.DateTimeFormat(language === "es" ? "es-ES" : "en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  }).format(date);
+}
+
 export function taskDueStatus(dueDate: string | null, todayKey: string): TaskDueStatus {
   if (!dueDate) return "none";
   if (dueDate < todayKey) return "overdue";
@@ -98,6 +124,7 @@ export default function TaskRow({
   const completedVisual = task.completed || completing;
   const todayKey = localDateKey();
   const due = formatTaskDue(task.due_date, todayKey, t, language);
+  const dueTime = formatTaskTime(task.due_time, language);
   const status = taskDueStatus(task.due_date, todayKey);
   const doneSubtasks = subtasks.filter((subtask) => subtask.completed).length;
   const isSubtask = Boolean(parentTask);
@@ -217,7 +244,7 @@ export default function TaskRow({
                 {status === "overdue" ? "error" : "schedule"}
               </span>
               {due}
-              {task.due_time && <span className="font-medium">· {task.due_time}</span>}
+              {dueTime && <span className="font-medium">· {dueTime}</span>}
             </span>
           )}
           {showList && list && (
