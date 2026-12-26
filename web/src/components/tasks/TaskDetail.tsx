@@ -3,6 +3,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
+import {
+  DndContext,
+  KeyboardSensor,
+  MouseSensor,
+  TouchSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragOverEvent,
+  type DragStartEvent,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  arrayMove,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { cn } from "@/lib/utils";
 import { useT, dateTimeString } from "@/lib/i18n";
 import { useStore } from "@/lib/store";
@@ -38,6 +58,12 @@ export default function TaskDetail({ taskId, onClose, onOpenTask, onDelete }: Ta
   const updateTask = useStore((s) => s.updateTask);
   const moveTaskToList = useStore((s) => s.moveTaskToList);
   const addSubtask = useStore((s) => s.addSubtask);
+  const reorderTasks = useStore((s) => s.reorderTasks);
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
 
   const task = taskId ? tasks.find((candidate) => candidate.id === taskId) ?? null : null;
   const { completing, checked, toggle } = useTaskCompletion(task);
@@ -46,6 +72,8 @@ export default function TaskDetail({ taskId, onClose, onOpenTask, onDelete }: Ta
   const [title, setTitle] = useState(task?.title ?? "");
   const [notes, setNotes] = useState(task?.notes ?? "");
   const [subtaskTitle, setSubtaskTitle] = useState("");
+  const [activeSubtaskId, setActiveSubtaskId] = useState<string | null>(null);
+  const [overSubtaskId, setOverSubtaskId] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const draftsRef = useRef({
     taskId: task?.id ?? null,
@@ -82,6 +110,8 @@ export default function TaskDetail({ taskId, onClose, onOpenTask, onDelete }: Ta
     setTitle(task?.title ?? "");
     setNotes(task?.notes ?? "");
     setSubtaskTitle("");
+    setActiveSubtaskId(null);
+    setOverSubtaskId(null);
     // Reset drafts only when switching tasks; store edits while typing are intentional.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [task?.id]);
@@ -120,6 +150,9 @@ export default function TaskDetail({ taskId, onClose, onOpenTask, onDelete }: Ta
       .filter((candidate) => candidate.parent_id === task.id)
       .sort((a, b) => a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at));
   }, [tasks, task]);
+  const activeSubtaskIndex = activeSubtaskId
+    ? subtasks.findIndex((subtask) => subtask.id === activeSubtaskId)
+    : -1;
 
   const list = task ? taskLists.find((candidate) => candidate.id === task.list_id) : null;
   const parentTask = task?.parent_id
@@ -170,6 +203,30 @@ export default function TaskDetail({ taskId, onClose, onOpenTask, onDelete }: Ta
     if (!task) return;
     onDelete(task);
     onClose();
+  };
+
+  const handleSubtaskDragStart = (event: DragStartEvent) => {
+    setActiveSubtaskId(String(event.active.id));
+    setOverSubtaskId(null);
+  };
+
+  const handleSubtaskDragOver = (event: DragOverEvent) => {
+    setOverSubtaskId(event.over ? String(event.over.id) : null);
+  };
+
+  const clearSubtaskDrag = () => {
+    setActiveSubtaskId(null);
+    setOverSubtaskId(null);
+  };
+
+  const handleSubtaskDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    clearSubtaskDrag();
+    if (!over || active.id === over.id) return;
+    const oldIndex = subtasks.findIndex((subtask) => subtask.id === active.id);
+    const newIndex = subtasks.findIndex((subtask) => subtask.id === over.id);
+    if (oldIndex < 0 || newIndex < 0) return;
+    reorderTasks(arrayMove(subtasks, oldIndex, newIndex).map((subtask) => subtask.id));
   };
 
   if (typeof document === "undefined") return null;
@@ -485,15 +542,40 @@ export default function TaskDetail({ taskId, onClose, onOpenTask, onDelete }: Ta
                       .replace("{total}", String(subtasks.length))}
                   </span>
                 </div>
-                <ul className="mt-2 space-y-1">
-                  {subtasks.map((subtask) => (
-                    <SubtaskRow
-                      key={subtask.id}
-                      subtask={subtask}
-                      onOpenTask={handleOpenTask}
-                    />
-                  ))}
-                </ul>
+                <DndContext
+                  sensors={sensors}
+                  collisionDetection={closestCenter}
+                  onDragStart={handleSubtaskDragStart}
+                  onDragOver={handleSubtaskDragOver}
+                  onDragEnd={handleSubtaskDragEnd}
+                  onDragCancel={clearSubtaskDrag}
+                >
+                  <SortableContext
+                    items={subtasks.map((subtask) => subtask.id)}
+                    strategy={verticalListSortingStrategy}
+                  >
+                    <ul className="mt-2 space-y-1">
+                      {subtasks.map((subtask, index) => (
+                        <SubtaskRow
+                          key={subtask.id}
+                          subtask={subtask}
+                          onOpenTask={handleOpenTask}
+                          reorderable={subtasks.length > 1}
+                          dropIndicator={
+                            activeSubtaskId &&
+                            overSubtaskId === subtask.id &&
+                            activeSubtaskId !== subtask.id &&
+                            activeSubtaskIndex >= 0
+                              ? activeSubtaskIndex > index
+                                ? "before"
+                                : "after"
+                              : null
+                          }
+                        />
+                      ))}
+                    </ul>
+                  </SortableContext>
+                </DndContext>
                 <div className="mt-2 flex items-center gap-2">
                   <span className="material-symbols-outlined text-lg text-slate-400">add</span>
                   <input
@@ -542,9 +624,13 @@ export default function TaskDetail({ taskId, onClose, onOpenTask, onDelete }: Ta
 function SubtaskRow({
   subtask,
   onOpenTask,
+  reorderable,
+  dropIndicator,
 }: {
   subtask: Task;
   onOpenTask: (taskId: string) => void;
+  reorderable: boolean;
+  dropIndicator: "before" | "after" | null;
 }) {
   const { t } = useT();
   const { completing, checked, toggle } = useTaskCompletion(subtask);
@@ -552,6 +638,8 @@ function SubtaskRow({
   const completedVisual = subtask.completed || completing;
   const updateTask = useStore((s) => s.updateTask);
   const deleteTask = useStore((s) => s.deleteTask);
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
+    useSortable({ id: subtask.id, disabled: !reorderable });
   const [title, setTitle] = useState(subtask.title);
 
   useEffect(() => {
@@ -569,11 +657,48 @@ function SubtaskRow({
 
   return (
     <li
+      ref={setNodeRef}
+      style={{
+        transform: CSS.Transform.toString(transform ? { ...transform, x: 0 } : null),
+        transition,
+      }}
+      data-subtask-row={subtask.id}
+      data-drop-indicator={dropIndicator ?? undefined}
       className={cn(
-        "group flex items-center gap-2 rounded-xl px-1 py-0.5 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60",
+        "group relative flex items-center gap-2 rounded-xl px-1 py-0.5 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60",
         completing && "bg-primary/5 dark:bg-primary/10",
+        dropIndicator && "bg-primary/5 dark:bg-primary/10",
+        isDragging &&
+          "z-20 bg-surface shadow-lg ring-2 ring-primary/25 dark:bg-slate-800",
       )}
     >
+      {dropIndicator && (
+        <span
+          aria-hidden="true"
+          data-subtask-drop-indicator={dropIndicator}
+          className={cn(
+            "pointer-events-none absolute left-1 right-1 z-30 h-0.5 rounded-full bg-primary ring-2 ring-primary/20",
+            dropIndicator === "before" ? "-top-[3px]" : "-bottom-[3px]",
+          )}
+        >
+          <span className="absolute -left-0.5 top-1/2 size-2 -translate-y-1/2 rounded-full bg-primary ring-2 ring-surface" />
+        </span>
+      )}
+      {reorderable && (
+        <button
+          type="button"
+          data-subtask-drag-handle={subtask.id}
+          aria-label={t("tasks.reorderSubtask")}
+          title={t("tasks.reorderSubtask")}
+          className="flex h-8 w-5 shrink-0 touch-none cursor-grab items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 active:cursor-grabbing focus-visible:text-primary dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-300"
+          {...attributes}
+          {...listeners}
+        >
+          <span className="material-symbols-outlined text-base leading-none">
+            drag_indicator
+          </span>
+        </button>
+      )}
       <TaskCheckbox
         checked={checked}
         celebrating={completing}
